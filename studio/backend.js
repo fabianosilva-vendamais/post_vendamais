@@ -28,6 +28,19 @@ export const listEditions = () => records('editions', { select: 'id,title,editio
 export const change = (action, edition, input) => call('/rest/v1/rpc/radar_change', { method: 'POST', data: { action, edition_id: edition, input } });
 const edge = (name, data) => call('/functions/v1/' + name, { method: 'POST', data, integration: true });
 export const publication = (action, id, plan) => edge('radar-publication', { action, id, plan });
+// A confirmação é informada pelo administrador após conferir a campanha REAL no Bitrix24.
+// Este endpoint não envia e-mails e não afirma verificação via API do Bitrix.
+export const recordBitrix = (editionId, fields) => call('/rest/v1/rpc/radar_bitrix_checkpoint', {
+  method: 'POST',
+  data: {
+    p_edition_id: editionId,
+    p_campaign_id: fields.campaignId,
+    p_scheduled_at: fields.scheduledAt,
+    p_recipients: fields.recipients ?? null,
+    p_exclusions_confirmed: fields.exclusionsConfirmed === true,
+    p_campaign_status: fields.status || 'scheduled'
+  }
+});
 
 export async function editionDetails(id) {
   const filters = { edition_id: 'eq.' + id };
