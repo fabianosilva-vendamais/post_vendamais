@@ -1,4 +1,5 @@
 import { markdownLinks, parseMarkdownNewsletter } from '../engine/markdown-newsletter.js';
+import { activeNewsletter } from './bitrix.js';
 
 export const TIMEZONE = 'America/Sao_Paulo';
 export const ANGLES = [
@@ -8,7 +9,7 @@ export const ANGLES = [
 ];
 export const LANGS = { pt: 'Português', es: 'Español' };
 export const approvedPost = post => ['approved', 'exported'].includes(post?.status);
-export const selectedNewsletter = rows => rows.find(row => row.is_approved) || rows[0];
+export const selectedNewsletter = rows => activeNewsletter(rows);
 export const storagePath = row => row?.file_url?.match(/^storage:\/\/(images|renders)\/([\w./-]+)$/)?.slice(1);
 export const publicationId = row => row?.remote?.id || row?.remote?.data?.id || null;
 export const isManaged = edition => edition?.brief?.radar_workflow === true;

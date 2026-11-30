@@ -1,4 +1,5 @@
 import * as api from './backend.js';
+import { approvedHtmlForBitrix, bitrixCheckpoint, BITRIX_SEGMENTS } from './bitrix.js';
 import { renderEmail, renderPlainText } from '../engine/newsletter-render.js';
 import { ANGLES, LANGS, approvedPost, captionFor, dateLabel, dayInBrazil, isManaged, nextWednesday,
   parseNewsletter, plainCaption, publicationId, scheduleRows, selectedNewsletter } from './domain.js';
@@ -127,7 +128,7 @@ function newsletterPanel(newsletter) {
     <footer class="foot"><div class="actions">${editable ?
       button(editing ? 'edit-newsletter' : 'approve-newsletter', editing ? 'Salvar versão revisada' : 'Aprovar newsletter', 'primary', !!state.pending) +
       (!editing ? button('request-newsletter', 'Solicitar ajustes', '', !!state.pending) : '') :
-      newsletter.is_approved ? button('view-posts', 'Ver posts', 'primary') : ''}</div>
+      newsletter.is_approved ? button('view-posts', 'Ver posts', 'primary') + button('copy-bitrix', 'Copiar HTML Bitrix24') + button('download-bitrix', 'Baixar HTML Bitrix24') : ''}</div>
     <p>${newsletter.is_approved ? 'Versão aprovada protegida.' : editable ? 'A publicação será aprovada na última etapa.' : 'Edição do histórico.'}</p></footer></section>`;
 }
 function currentPost() { return state.detail.posts.find(p => p.angle === state.angle); }
@@ -212,20 +213,32 @@ function publicationPanel(newsletter, approved) {
   const mailState = email === 'sent' ? badge('Enviado', 'good') : email === 'created' ? badge('Mensagem criada', 'good') :
     wpId ? badge('Aguardando confirmação', 'wait') : badge('Vinculado à publicação');
   const issue = state.remote?.issue;
+  const bitrix = bitrixCheckpoint(edition.exports);
+  const bitrixScheduledAt = bitrix.recorded ? bitrix.entry.scheduled_at :
+    edition.edition_date ? edition.edition_date + 'T06:00' : '';
+  const bitrixBadge = bitrix.externallyVerified ? badge('Confirmado no Bitrix24', 'good') :
+    bitrix.recorded ? badge('Registrado pelo responsável', 'wait') : badge('Pendente no Bitrix24', 'error');
   return `<section class="panel"><header class="panel-head"><h2>Programação</h2><span class="muted">Horário de Brasília</span></header>
     ${issue ? '<div class="panel-body">' + message(issue, true) + '</div>' : ''}
     <div class="schedule-wrap"><table class="schedule">
     <thead><tr><th scope="col">Conteúdo</th><th scope="col">Canal</th><th scope="col">Data e horário</th><th scope="col">Situação</th></tr></thead>
     <tbody><tr><td><strong>Newsletter</strong></td><td>Site VendaMais · WordPress</td><td>${slot('newsletter', wpDate || newsletterTime, wpId)}</td>
       <td>${wpRecord?.status === 'publish' ? badge('Publicado', 'good') : wpRecord?.status === 'future' ? badge('Agendado', 'good') : wpId ? badge('Agendamento registrado', 'good') : badge(editable ? 'Aguardando aprovação' : 'Pendente')}</td></tr>
-    <tr><td><strong>Envio por e-mail</strong></td><td>Newsletter VendaMais · Locaweb</td><td>Na publicação no site</td><td>${mailState}</td></tr>
+    <tr><td><strong>Envio por e-mail</strong></td><td>Assinantes · Locaweb</td><td>Na publicação no site</td><td>${mailState}</td></tr>
+    <tr><td><strong>Envio por e-mail</strong></td><td>Base comercial · Bitrix24<small>Excluir contatos e empresas da carteira Marcelo Caetano</small></td>
+      <td>${bitrixScheduledAt ? dateLabel(bitrixScheduledAt) : 'A definir'}</td><td>${bitrixBadge}</td></tr>
     ${rows.map(row => `<tr><td><strong>${row.angle}</strong><small>${LANGS[row.lang]}</small></td>
       <td>${brand(row.lang)}<small>Instagram e LinkedIn</small></td><td>${slot(row.key, row.time, row.record)}</td>
       <td>${remoteStatus(row.record, state.remote?.posts?.[row.key])}</td></tr>`).join('')}</tbody></table></div>
     <footer class="foot"><div class="actions">
-      ${editable && (!wpId || rows.some(row => !row.record)) ? button('approve-schedule',state.remote?.plan ? 'Retomar programação' : 'Aprovar programação','accent',!!state.pending) : ''}
+      ${newsletter?.is_approved ? button('copy-bitrix', 'Copiar HTML Bitrix24', '', !!state.pending) +
+      button('download-bitrix', 'Baixar HTML Bitrix24', '', !!state.pending) : ''}
+      ${editable ? button('register-bitrix','Registrar campanha real no Bitrix24','',!!state.pending) : ''}
+      ${editable && (!wpId || rows.some(row => !row.record)) ? button('approve-schedule',state.remote?.plan ? 'Retomar programação' : 'Aprovar programação','accent',!!state.pending || !bitrix.recorded) : ''}
       ${(wpId || publications.length || editable) ? button('check-schedule','Conferir situação','',!!state.pending) : ''}
-    </div><p>${editable ? 'Ao aprovar, o Estúdio agenda os horários desta tela.' : approved < 3 ? 'A programação abre após aprovar a newsletter e os três posts.' : ''}</p></footer></section>`;
+    </div><p>${!bitrix.recorded ? 'Obrigatório: programe a campanha real no Bitrix24, exclua as duas carteiras Caetano e registre seu ID e horário antes de aprovar a programação.' :
+      editable ? 'A campanha do Bitrix24 foi informada manualmente; o Estúdio ainda não consulta seu status via API.' :
+      approved < 3 ? 'A programação abre após aprovar a newsletter e os três posts.' : ''}</p></footer></section>`;
 }
 
 function modal(title, fields, submit, accept) {
@@ -305,6 +318,60 @@ async function onAction(action) {
   const { edition, newsletters, posts, publications } = state.detail;
   const newsletter = selectedNewsletter(newsletters);
   const post = currentPost();
+  if (action === 'copy-bitrix' || action === 'download-bitrix') {
+    const html = approvedHtmlForBitrix(newsletter, edition.edition_date);
+    if (action === 'download-bitrix') {
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'VendaMais_Radar_ed_' + edition.brief.number + '_' + edition.edition_date + '_Bitrix24.html';
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      announce('HTML exato da versão aprovada exportado para o Bitrix24.');
+    } else if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(html);
+        announce('HTML da newsletter aprovada copiado para o Bitrix24.');
+      } catch {
+        modal('Copie o HTML da newsletter',
+          '<p class="muted">Selecione todo o código e copie para o editor HTML do Bitrix24.</p>' +
+          '<label class="field">HTML aprovado<textarea rows="12" readonly>' + esc(html) + '</textarea></label>',
+          'Fechar', async () => {});
+        dialog.querySelector('textarea')?.select();
+      }
+    } else {
+      modal('Copie o HTML da newsletter',
+        '<p class="muted">Selecione todo o código e copie para o editor HTML do Bitrix24.</p>' +
+        '<label class="field">HTML aprovado<textarea rows="12" readonly>' + esc(html) + '</textarea></label>',
+        'Fechar', async () => {});
+      dialog.querySelector('textarea')?.select();
+    }
+    return;
+  }
+  if (action === 'register-bitrix') {
+    if (!newsletter?.is_approved) throw new Error('Aprove a newsletter antes de registrar o Bitrix24.');
+    const old = bitrixCheckpoint(edition.exports).entry;
+    modal('Conferir campanha real no Bitrix24',
+      '<p class="muted">Registre somente depois de criar e programar a campanha no Marketing do Bitrix24. Não use o ID do modelo 421.</p>' +
+      field('campaign_id', 'ID da campanha REAL (não do modelo)', old.campaign_id || '', 'text', 'pattern="[0-9]{1,15}"') +
+      field('scheduled_at', 'Data e horário confirmados no Bitrix24', old.scheduled_at || edition.edition_date + 'T06:00', 'datetime-local') +
+      field('recipients', 'Quantidade de destinatários após exclusões (opcional)', old.recipients ?? '', 'number', 'min="0" max="10000000"') +
+      '<label class="field"><input type="checkbox" name="exclusions_confirmed" required> Conferi as exclusões: ' +
+      esc(BITRIX_SEGMENTS.excludedContacts) + ' e ' + esc(BITRIX_SEGMENTS.excludedCompanies) + '.</label>',
+      'Registrar conferência', async form => {
+        await api.recordBitrix(edition.id, {
+          campaignId: String(form.get('campaign_id')).trim(),
+          scheduledAt: String(form.get('scheduled_at')),
+          recipients: String(form.get('recipients')).trim() === '' ? null : Number(form.get('recipients')),
+          exclusionsConfirmed: form.has('exclusions_confirmed')
+        });
+        await openEdition(edition.id, true);
+        announce('Registro manual salvo. O Estúdio não confirma o status da campanha na API do Bitrix24.');
+      });
+    return;
+  }
   if (action === 'view-posts') { state.step = 'posts'; render(); return; }
   if (action === 'approve-newsletter') {
     await run('Salvando a aprovação da newsletter…', async () => {
@@ -373,10 +440,14 @@ async function onAction(action) {
   if (action === 'check-schedule') {
     await run('Conferindo WordPress, Locaweb e Metricool…', async () => {
       state.remote = await api.publication('check', edition.id);
-      announce('Consulta concluída.');
+      announce(state.remote?.issue || 'Consulta concluída.', !!state.remote?.issue);
     });
   }
   if (action === 'approve-schedule') {
+    if (!bitrixCheckpoint(edition.exports).recorded) {
+      announce('Antes de concluir, crie e programe a campanha no Bitrix24 e registre o ID real e as duas exclusões.', true);
+      return;
+    }
     const plan = state.remote?.plan || { newsletter: state.plan.newsletter || nextWednesday(edition.edition_date || dayInBrazil()) + 'T06:00' };
     if (!state.remote?.plan) for (const row of scheduleRows(edition, posts, publications)) plan[row.key] = state.plan[row.key] || row.time.slice(0, 16);
     await run('Executando a programação aprovada…', async () => {
