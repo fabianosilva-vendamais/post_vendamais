@@ -43,7 +43,7 @@ export function approvedHtmlForBitrix(newsletter, editionDate = '') {
 
 export function bitrixCheckpoint(exports = {}) {
   const entry = exports?.bitrix24 || {};
-  const valid = /^\d{1,15}$/.test(String(entry.campaign_id || '')) &&
+  const valid = /^\d{1,15}$/.test(String(entry.campaign_id || '')) && String(entry.campaign_id) !== '421' &&
     ['scheduled', 'sent'].includes(entry.status) && entry.exclusions_confirmed === true &&
     entry.exclude_contact_owner_id === BITRIX_SEGMENTS.caetanoId &&
     entry.exclude_company_owner_id === BITRIX_SEGMENTS.caetanoId &&
