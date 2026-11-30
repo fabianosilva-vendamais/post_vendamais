@@ -20,6 +20,8 @@ test('seleciona a aprovação mais recente quando há duplicidade legada', () =>
 test('só reconhece confirmação manual Bitrix com exclusões Caetano e identificação da campanha', () => {
   assert.equal(bitrixCheckpoint({}).recorded, false);
   assert.equal(bitrixCheckpoint({ bitrix24: { campaign_id:'421',status:'scheduled',scheduled_at:'2026-12-09T06:00',
+    exclusions_confirmed:true,exclude_contact_owner_id:'2041',exclude_company_owner_id:'2041' }}).recorded, false, 'Modelo 421 não é campanha real');
+  assert.equal(bitrixCheckpoint({ bitrix24: { campaign_id:'421',status:'scheduled',scheduled_at:'2026-12-09T06:00',
     exclusions_confirmed:false,exclude_contact_owner_id:'2041',exclude_company_owner_id:'2041' }}).recorded, false);
   const state=bitrixCheckpoint({ bitrix24: { campaign_id:'456',status:'scheduled',scheduled_at:'2026-12-09T06:00',
     exclusions_confirmed:true,exclude_contact_owner_id:'2041',exclude_company_owner_id:'2041' }});
