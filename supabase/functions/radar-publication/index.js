@@ -191,9 +191,28 @@ async function register(state, post, lang, item, date, media) {
     body: { id: 'pub_radar_' + idOf(item), post_id: post.id, edition_id: state.id, provider: 'metricool', lang, networks: channels,
       date_time: date.slice(0,16) + ':00', timezone, draft: false, status: 'scheduled', media_urls: media, remote: { id: idOf(item) } } });
 }
+function bitrixEvidence(state) {
+  const item = state.edition.exports?.bitrix24 || {};
+  const recorded = /^\\d{1,15}$/.test(String(item.campaign_id || '')) && item.campaign_id !== '421' &&
+    ['scheduled','sent'].includes(item.status) && item.exclusions_confirmed === true &&
+    item.exclude_contact_owner_id === '2041' && item.exclude_company_owner_id === '2041' &&
+    /^20\\d{2}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(String(item.scheduled_at || ''));
+  return {
+    status: recorded ? 'manual_confirmation' : 'missing',
+    campaign_id: recorded ? item.campaign_id : null,
+    scheduled_at: recorded ? item.scheduled_at : null,
+    recipients: recorded ? item.recipients : null,
+    verified_remotely: recorded && item.verified_in_bitrix24_api === true,
+    recorded
+  };
+}
 async function summarize(state, intent, member, create) {
   const result = { posts: {}, locaweb: 'pending', ...(intent ? { plan: intent.plan } : {}) };
   const issues = [];
+  result.bitrix24 = bitrixEvidence(state);
+  if (!result.bitrix24.recorded) {
+    issues.push('Falta criar e programar a campanha real no Bitrix24 com exclusão da carteira Caetano. O envio da Locaweb não substitui esse canal.');
+  }
   const saved = state.edition.exports?.wordpress_post_id;
   if (saved || intent) {
     try {
@@ -227,9 +246,19 @@ async function summarize(state, intent, member, create) {
   }
   if (create && Object.values(result.posts).some(status => status === 'pending')) issues.push('Confira as linhas com confirmação pendente.');
   result.issue = [...new Set(issues)].join(' ');
+  // A configuração ou criação de mensagem não comprova entrega. Status por canal separado.
+  const socialReady = keys.every(key => ['scheduled','published'].includes(result.posts[key]));
+  const wordpressReady = ['future','publish'].includes(result.wordpress?.status);
+  result.all_channels_recorded = !!(result.bitrix24.recorded && wordpressReady && socialReady &&
+    ['created','sent'].includes(result.locaweb));
+  result.independent_delivery_verified = result.all_channels_recorded &&
+    result.bitrix24.verified_remotely && result.locaweb === 'sent';
   return result;
 }
 async function approve(state, plan, member, existing) {
+  if (!bitrixEvidence(state).recorded) {
+    throw new StudioError('Programe a campanha real no Bitrix24 e registre seu ID e horário antes de aprovar a programação. A Locaweb não substitui o envio comercial.');
+  }
   if (state.edition.brief?.radar_workflow !== true || !state.newsletter?.html ||
     !angles.every(angle => state.posts.some(p => p.angle === angle && ['approved','exported'].includes(p.status)))) {
     throw new StudioError('Aprove a newsletter e os três posts antes de programar.');
