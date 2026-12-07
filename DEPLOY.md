@@ -32,7 +32,7 @@ Tempo estimado: 25 minutos. Você precisa de contas em github.com, vercel.com e 
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon public key |
    | `NEXT_PUBLIC_REQUIRE_LOGIN` | `true` (só entra logado; `false` libera modo local) |
    | `TEXT_PROVIDER` | `openai` |
-   | `TEXT_MODEL` | `gpt-5` |
+   | `TEXT_MODEL` | `gpt-6.2-sol` |
    | `OPENAI_API_KEY` | sua chave OpenAI |
    | `GEMINI_API_KEY` | sua chave Gemini (Nano Banana) |
    | `ANTHROPIC_API_KEY` | opcional |

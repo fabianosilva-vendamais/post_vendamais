@@ -91,7 +91,7 @@ export async function preparePosts(edition, newsletter, posts) {
   const missing = ANGLES.filter(angle => !posts.some(post => post.angle === angle.id));
   if (!missing.length) return;
   const result = await edge('text-generate', {
-    provider: 'openai', model: 'gpt-5', json: true, max_tokens: 4800, purpose: 'radar.draft_posts',
+    provider: 'openai', model: 'gpt-6.2-sol', json: true, max_tokens: 4800, purpose: 'radar.draft_posts',
     system: 'Editor executivo do Radar VendaMais. Responda em JSON. Use somente os fatos da newsletter. Grade editorial clara, direta e comercial. Sem Markdown.',
     prompt: `Escreva posts brasileiros para ${missing.map(x => x.id + ' (' + x.lens + ')').join(', ')}.
 Cada peça tem cena concreta, decisão comercial e convite a conversar com a VendaMais em https://vendamais.com.br/contato/.
@@ -165,7 +165,7 @@ export async function completeArtwork(edition, post, lang, message) {
     return;
   }
   const result = await edge('text-generate', {
-    provider: 'openai', model: 'gpt-5', json: true, max_tokens: 1600, purpose: 'radar.spanish',
+    provider: 'openai', model: 'gpt-6.2-sol', json: true, max_tokens: 1600, purpose: 'radar.spanish',
     system: 'Adapte para espanhol latino-americano, preservando a mensagem, fatos, CTA e links. Sem Markdown. Retorne JSON.',
     prompt: `Retorne {"headline":"manchete curta","caption":"legenda completa"}. Português aprovado: ${JSON.stringify(post.content_json)}`
   });

@@ -1,7 +1,13 @@
 // Provider-independent guard: never return a partial/empty JSON response as success.
 // One automatic regeneration is safe: text generation has no publication side effects.
+export const STUDIO_TEXT_MODEL = 'gpt-6.2-sol';
+export function resolveOpenAITextModel(requested, configured) {
+  const model = String(requested || configured || '').trim();
+  // Older saved Studio settings and deployments may still send GPT-5's previous alias.
+  return !model || /^(?:gpt-5|gpt-5-2025-08-07)$/i.test(model) ? STUDIO_TEXT_MODEL : model;
+}
 export function openAIJSONOptions(model, requested = 8000) {
-  const reasoning = /^gpt-5(?:$|[.-])/.test(model || '');
+  const reasoning = /^(?:gpt-5(?:$|[.-])|gpt-6\.2-sol$)/.test(model || '');
   return { max_completion_tokens: Math.max(reasoning ? 4096 : 1, Number(requested) || 8000), ...(reasoning ? { reasoning_effort: 'low' } : {}) };
 }
 export function completeJSON(text) {

@@ -22,7 +22,7 @@ echo "-- Vinculando ao projeto $REF"; $SB link --project-ref "$REF" --password "
 echo "-- Aplicando schema (tabelas, RLS, buckets)"; $SB db push --password "$DBPASS"
 
 echo "-- Gravando secrets"
-ARGS=(TEXT_PROVIDER=openai TEXT_MODEL=gpt-5 IMAGE_PROVIDER_DEFAULT=gemini IMAGE_MODEL_STANDARD=gemini-3.1-flash-image IMAGE_MODEL_PREMIUM=gemini-3-pro-image OPENAI_IMAGE_MODEL=gpt-image-2.5)
+ARGS=(TEXT_PROVIDER=openai TEXT_MODEL=gpt-6.2-sol IMAGE_PROVIDER_DEFAULT=gemini IMAGE_MODEL_STANDARD=gemini-3.1-flash-image IMAGE_MODEL_PREMIUM=gemini-3-pro-image OPENAI_IMAGE_MODEL=gpt-image-2.5)
 [ -n "$OPENAI" ] && ARGS+=("OPENAI_API_KEY=$OPENAI")
 [ -n "$GEMINI" ] && ARGS+=("GEMINI_API_KEY=$GEMINI")
 [ -n "$ANTHROPIC" ] && ARGS+=("ANTHROPIC_API_KEY=$ANTHROPIC")

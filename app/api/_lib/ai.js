@@ -1,4 +1,4 @@
-import { openAIJSONOptions } from '../../../engine/json-completion.js';
+import { openAIJSONOptions, resolveOpenAITextModel } from '../../../engine/json-completion.js';
 import { generateEditorial } from '../../../engine/editorial-server.js';
 // Núcleo compartilhado das rotas de IA. Mesma lógica das Supabase Edge Functions (supabase/functions/*), em Node.
 // Chaves só em process.env (Vercel → Project Settings → Environment Variables). Nunca chegam ao navegador.
@@ -12,8 +12,9 @@ async function rawTextGenerate(body) {
   if (!prompt) return err('prompt obrigatório', 400);
   let text = '', finish_reason;
   if (provider === 'openai') {
+    const openAIModel = resolveOpenAITextModel(model, process.env.TEXT_MODEL);
     const key = process.env.OPENAI_API_KEY; if (!key) return err('OPENAI_API_KEY não configurada', 501);
-    const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: model || process.env.TEXT_MODEL || 'gpt-5', messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], ...openAIJSONOptions(model || process.env.TEXT_MODEL || 'gpt-5', max_tokens), response_format: { type: 'json_object' } }) });
+    const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: openAIModel, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], ...openAIJSONOptions(openAIModel, max_tokens), response_format: { type: 'json_object' } }) });
     const d = await r.json(); if (!r.ok) return err(d.error?.message || 'openai error', 502); text = d.choices?.[0]?.message?.content || ''; finish_reason = d.choices?.[0]?.finish_reason;
   } else if (provider === 'anthropic') {
     const key = process.env.ANTHROPIC_API_KEY; if (!key) return err('ANTHROPIC_API_KEY não configurada', 501);
@@ -25,7 +26,7 @@ async function rawTextGenerate(body) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: max_tokens, responseMimeType: 'application/json' } }) });
     const d = await r.json(); if (!r.ok) return err(d.error?.message || 'gemini error', 502); text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''); finish_reason = d.candidates?.[0]?.finishReason;
   } else return err(`provider desconhecido: ${provider}`, 400);
-  return ok({ text, provider, model, finish_reason });
+  return ok({ text, provider, model: provider === 'openai' ? resolveOpenAITextModel(model, process.env.TEXT_MODEL) : model, finish_reason });
 }
 
 export async function textGenerate(body) {

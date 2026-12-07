@@ -31,7 +31,7 @@ Veja **DEPLOY.md**: repositório, variáveis de ambiente, API Routes (`app/api/*
 ## Setup local / só Supabase
 
 1. **Supabase**: crie o projeto, rode `supabase db push` (ou cole `0001_init.sql` no SQL Editor). Ative Auth por e-mail/senha.
-2. **Secrets** das Edge Functions: `supabase secrets set OPENAI_API_KEY=... GEMINI_API_KEY=... ANTHROPIC_API_KEY=... TEXT_PROVIDER=openai TEXT_MODEL=gpt-5 IMAGE_PROVIDER_DEFAULT=gemini IMAGE_MODEL_STANDARD=gemini-3.1-flash-image IMAGE_MODEL_PREMIUM=gemini-3-pro-image OPENAI_IMAGE_MODEL=gpt-image-2.5`.
+2. **Secrets** das Edge Functions: `supabase secrets set OPENAI_API_KEY=... GEMINI_API_KEY=... ANTHROPIC_API_KEY=... TEXT_PROVIDER=openai TEXT_MODEL=gpt-6.2-sol IMAGE_PROVIDER_DEFAULT=gemini IMAGE_MODEL_STANDARD=gemini-3.1-flash-image IMAGE_MODEL_PREMIUM=gemini-3-pro-image OPENAI_IMAGE_MODEL=gpt-image-2.5`.
 3. **Deploy**: `supabase functions deploy text-generate image-generate source-fetch trends-fetch publish-schedule`.
 4. **App**: abra `Content Engine.dc.html` → Configurações → informe Project URL e anon key → Testar conexão → Entrar / Criar conta (o primeiro usuário vira Admin).
 5. **Brand Center**: confira os logos; envie retratos oficiais (T05) e fotos de acervo; envie a Obviously apenas com licença.

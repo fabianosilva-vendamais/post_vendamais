@@ -20,7 +20,7 @@ Write-Host "-- Vinculando ao projeto $REF"; Invoke-Expression "$SB link --projec
 Write-Host "-- Aplicando schema"; Invoke-Expression "$SB db push --password `"$DBPASS`""
 
 Write-Host "-- Gravando secrets"
-$args = @("TEXT_PROVIDER=openai","TEXT_MODEL=gpt-5","IMAGE_PROVIDER_DEFAULT=gemini","IMAGE_MODEL_STANDARD=gemini-3.1-flash-image","IMAGE_MODEL_PREMIUM=gemini-3-pro-image","OPENAI_IMAGE_MODEL=gpt-image-2.5")
+$args = @("TEXT_PROVIDER=openai","TEXT_MODEL=gpt-6.2-sol","IMAGE_PROVIDER_DEFAULT=gemini","IMAGE_MODEL_STANDARD=gemini-3.1-flash-image","IMAGE_MODEL_PREMIUM=gemini-3-pro-image","OPENAI_IMAGE_MODEL=gpt-image-2.5")
 if ($OPENAI) { $args += "OPENAI_API_KEY=$OPENAI" }
 if ($GEMINI) { $args += "GEMINI_API_KEY=$GEMINI" }
 if ($ANTHROPIC) { $args += "ANTHROPIC_API_KEY=$ANTHROPIC" }

@@ -1,4 +1,4 @@
-import { openAIJSONOptions } from './json-completion.js';
+import { openAIJSONOptions, resolveOpenAITextModel } from './json-completion.js';
 // Edge Function: text-generate — orquestra a IA de texto. Chaves só aqui (Deno.env), nunca no navegador.
 // POST { provider: 'openai'|'anthropic'|'gemini', model, system, prompt, max_tokens, json }
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
@@ -28,8 +28,9 @@ async function rawTextGenerate(body) {
     if (!prompt) return json({ error: 'prompt obrigatório' }, 400);
     let text = '', finish_reason;
     if (provider === 'openai') {
+      const openAIModel = resolveOpenAITextModel(model, Deno.env.get('TEXT_MODEL'));
       const key = Deno.env.get('OPENAI_API_KEY'); if (!key) return json({ error: 'OPENAI_API_KEY não configurada' }, 501);
-      const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: model || Deno.env.get('TEXT_MODEL') || 'gpt-5', messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], ...openAIJSONOptions(model || Deno.env.get('TEXT_MODEL') || 'gpt-5', max_tokens), response_format: { type: 'json_object' } }) });
+      const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: openAIModel, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], ...openAIJSONOptions(openAIModel, max_tokens), response_format: { type: 'json_object' } }) });
       const d = await r.json(); if (!r.ok) return json({ error: d.error?.message || 'openai error' }, 502); text = d.choices?.[0]?.message?.content || ''; finish_reason = d.choices?.[0]?.finish_reason;
     } else if (provider === 'anthropic') {
       const key = Deno.env.get('ANTHROPIC_API_KEY'); if (!key) return json({ error: 'ANTHROPIC_API_KEY não configurada' }, 501);
@@ -41,5 +42,5 @@ async function rawTextGenerate(body) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: max_tokens, responseMimeType: 'application/json' } }) });
       const d = await r.json(); if (!r.ok) return json({ error: d.error?.message || 'gemini error' }, 502); text = d.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || ''; finish_reason = d.candidates?.[0]?.finishReason;
     } else return json({ error: `provider desconhecido: ${provider}` }, 400);
-    return json({ text, provider, model, finish_reason });
+    return json({ text, provider, model: provider === 'openai' ? resolveOpenAITextModel(model, Deno.env.get('TEXT_MODEL')) : model, finish_reason });
 }
