@@ -10,6 +10,8 @@ test('exporta o HTML aprovado para Bitrix sem reescrever o conteúdo editorial',
   assert.match(html, /https:\/\/vendamais.com.br\/contato\//);
   assert.doesNotMatch(html, /<!doctype|<head|<body/gi);
   assert.match(html, /href="#UNSUBSCRIBE_LINK#"/, 'Modelo HTML personalizado exige link de descadastro');
+  assert.match(html, /<table[ >]/i, 'O email deve conter estrutura HTML real');
+  assert.doesNotMatch(html, /&lt;table|&lt;div/i, 'Não exportar HTML escapado como texto');
 });
 test('bloqueia envio com HTML sem descadastro obrigatório', () => {
   const noUnsubscribe = original.replace(/<a href="#UNSUBSCRIBE_LINK#">Cancelar inscrição<\\/a>/, '');
