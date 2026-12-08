@@ -8,8 +8,16 @@ test('exporta o HTML aprovado para Bitrix sem reescrever o conteúdo editorial',
   const html = approvedHtmlForBitrix({ is_approved: true, html: original }, '2026-12-09');
   assert.match(html, /VendaMais Radar • 09\/12\/2026/);
   assert.match(html, /https:\/\/vendamais.com.br\/contato\//);
-  assert.doesNotMatch(html, /<!doctype|<head|<body|UNSUBSCRIBE_LINK/gi);
+  assert.doesNotMatch(html, /<!doctype|<head|<body/gi);
+  assert.match(html, /href="#UNSUBSCRIBE_LINK#"/, 'Modelo HTML personalizado exige link de descadastro');
+  assert.match(html, /<table[ >]/i, 'O email deve conter estrutura HTML real');
+  assert.doesNotMatch(html, /&lt;table|&lt;div/i, 'Não exportar HTML escapado como texto');
 });
+test('bloqueia envio com HTML sem descadastro obrigatório', () => {
+  const noUnsubscribe = original.replace(/<a href="#UNSUBSCRIBE_LINK#">Cancelar inscrição<\\/a>/, '');
+  assert.throws(() => approvedHtmlForBitrix({ is_approved: true, html: noUnsubscribe }, '2026-12-09'), /cancelamento/);
+});
+
 test('bloqueia versão não aprovada ou data desatualizada', () => {
   assert.throws(() => approvedHtmlForBitrix({ is_approved: false, html: original }, '2026-12-09'), /Aprove/);
   assert.throws(() => approvedHtmlForBitrix({ is_approved: true, html: original }, '2026-12-02'), /data/);

@@ -29,14 +29,13 @@ export function approvedHtmlForBitrix(newsletter, editionDate = '') {
     .replace(/<!--\[if[\s\S]*?<!\[endif\]-->/gi, '')
     .replace(/<body\b[^>]*>/i, '').replace(/<\/body\s*>/i, '')
     .replace(/<\/?html\b[^>]*>/gi, '')
-    .replace(/<a\b[^>]*href\s*=\s*["']#UNSUBSCRIBE_LINK#["'][^>]*>[\s\S]*?<\/a>/gi, '')
     .trim();
   const opens = (content.match(/<table\b/gi) || []).length;
   const closes = (content.match(/<\/table\s*>/gi) || []).length;
+  const unsubscribe = /<a\b[^>]*href\s*=\s*["']#UNSUBSCRIBE_LINK#["'][^>]*>\s*[^<]+<\/a>/i;
   if (!content.includes('https://vendamais.com.br/contato/') ||
-      !content.includes('VendaMais') || opens < 1 || opens !== closes ||
-      /#UNSUBSCRIBE_LINK#/i.test(content)) {
-    throw new Error('O HTML aprovado tem elementos incompatíveis. Confira a versão no Estúdio.');
+      !content.includes('VendaMais') || opens < 1 || opens !== closes || !unsubscribe.test(content)) {
+    throw new Error('O HTML do Bitrix24 precisa incluir link de cancelamento de inscrição, além dos links e tabelas válidos.');
   }
   return content;
 }

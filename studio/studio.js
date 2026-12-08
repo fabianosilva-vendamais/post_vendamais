@@ -128,8 +128,8 @@ function newsletterPanel(newsletter) {
     <footer class="foot"><div class="actions">${editable ?
       button(editing ? 'edit-newsletter' : 'approve-newsletter', editing ? 'Salvar versão revisada' : 'Aprovar newsletter', 'primary', !!state.pending) +
       (!editing ? button('request-newsletter', 'Solicitar ajustes', '', !!state.pending) : '') :
-      newsletter.is_approved ? button('view-posts', 'Ver posts', 'primary') + button('copy-bitrix', 'Copiar HTML Bitrix24') + button('download-bitrix', 'Baixar HTML Bitrix24') : ''}</div>
-    <p>${newsletter.is_approved ? 'Versão aprovada protegida.' : editable ? 'A publicação será aprovada na última etapa.' : 'Edição do histórico.'}</p></footer></section>`;
+      newsletter.is_approved ? button('view-posts', 'Ver posts', 'primary') + button('copy-bitrix', 'Copiar código para modelo HTML Bitrix24') + button('download-bitrix', 'Baixar modelo HTML Bitrix24') : ''}</div>
+    <p>${newsletter.is_approved ? 'Bitrix24: escolha MODELO HTML PERSONALIZADO e cole no código-fonte. Nunca cole as tags HTML em um bloco de texto comum. Faça um envio de teste e confira o layout antes de agendar.' : editable ? 'A publicação será aprovada na última etapa.' : 'Edição do histórico.'}</p></footer></section>`;
 }
 function currentPost() { return state.detail.posts.find(p => p.angle === state.angle); }
 function postStatus(post) {
@@ -329,21 +329,21 @@ async function onAction(action) {
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
-      announce('HTML exato da versão aprovada exportado para o Bitrix24.');
+      announce('Modelo HTML exportado. Cole como código-fonte de modelo HTML personalizado no Bitrix24 e confira o envio de teste.');
     } else if (navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(html);
-        announce('HTML da newsletter aprovada copiado para o Bitrix24.');
+        announce('HTML copiado. Use modelo HTML personalizado/código-fonte no Bitrix24, não o campo de texto. Valide por envio de teste.');
       } catch {
         modal('Copie o HTML da newsletter',
-          '<p class="muted">Selecione todo o código e copie para o editor HTML do Bitrix24.</p>' +
+          '<p class="muted">Use o modelo HTML personalizado no Marketing Bitrix24. NÃO cole em bloco de texto comum. Confira a prévia e envie teste antes de programar.</p>' +
           '<label class="field">HTML aprovado<textarea rows="12" readonly>' + esc(html) + '</textarea></label>',
           'Fechar', async () => {});
         dialog.querySelector('textarea')?.select();
       }
     } else {
       modal('Copie o HTML da newsletter',
-        '<p class="muted">Selecione todo o código e copie para o editor HTML do Bitrix24.</p>' +
+        '<p class="muted">Use o modelo HTML personalizado no Marketing Bitrix24. NÃO cole em bloco de texto comum. Confira a prévia e envie teste antes de programar.</p>' +
         '<label class="field">HTML aprovado<textarea rows="12" readonly>' + esc(html) + '</textarea></label>',
         'Fechar', async () => {});
       dialog.querySelector('textarea')?.select();
@@ -359,8 +359,10 @@ async function onAction(action) {
       field('scheduled_at', 'Data e horário confirmados no Bitrix24', old.scheduled_at || edition.edition_date + 'T06:00', 'datetime-local') +
       field('recipients', 'Quantidade de destinatários após exclusões (opcional)', old.recipients ?? '', 'number', 'min="0" max="10000000"') +
       '<label class="field"><input type="checkbox" name="exclusions_confirmed" required> Conferi as exclusões: ' +
-      esc(BITRIX_SEGMENTS.excludedContacts) + ' e ' + esc(BITRIX_SEGMENTS.excludedCompanies) + '.</label>',
+      esc(BITRIX_SEGMENTS.excludedContacts) + ' e ' + esc(BITRIX_SEGMENTS.excludedCompanies) + '.</label>' +
+      '<label class="field"><input type="checkbox" name="html_test_rendered" required> Fiz um envio de teste e recebi o e-mail diagramado (sem tags HTML visíveis), com imagens, links e cancelamento de inscrição corretos.</label>',
       'Registrar conferência', async form => {
+        if (!form.has('html_test_rendered')) throw new Error('O disparo só pode ser confirmado após teste visual da mensagem HTML.');
         await api.recordBitrix(edition.id, {
           campaignId: String(form.get('campaign_id')).trim(),
           scheduledAt: String(form.get('scheduled_at')),
