@@ -94,8 +94,9 @@ export async function preparePosts(edition, newsletter, posts) {
     provider: 'openai', model: 'gpt-6.2-sol', json: true, max_tokens: 4800, purpose: 'radar.draft_posts',
     system: 'Editor executivo do Radar VendaMais. Responda em JSON. Use somente os fatos da newsletter. Grade editorial clara, direta e comercial. Sem Markdown.',
     prompt: `Escreva posts brasileiros para ${missing.map(x => x.id + ' (' + x.lens + ')').join(', ')}.
-Cada peça tem cena concreta, decisão comercial e convite a conversar com a VendaMais em https://vendamais.com.br/contato/.
-Um único copy serve LinkedIn e Instagram. Evite repetir imagens, teses, exemplos e títulos da newsletter ou dos outros posts. Para cada peça proponha uma foto editorial de metáfora distinta, sem texto nem marca, com espaço escuro no topo e à esquerda para sobrepor a manchete.
+Escreva para quem decide sobre receita, margem e investimento comercial. Abra com uma pergunta ou afirmação que mostre o que está em jogo, sem repetir a manchete da arte. Use a cena como entrada para uma decisão que continue relevante mesmo se o leitor já tiver CRM ou a equipe estiver completa. Explique como uma oferta real da VendaMais ajuda nessa decisão. Feche convidando o leitor a conversar sobre um resultado específico em https://vendamais.com.br/contato/. Não invente ofertas, números ou garantias.
+Um único copy serve LinkedIn e Instagram. Varie as aberturas e os convites conforme o assunto. Cada peça precisa de uma ideia visual própria, compreensível no celular em dois ou três segundos. Pense no troféu sobre o dinheiro triturado: o objeto conta a história da meta batida à custa da margem. Crie outra imagem para a tensão desta peça. Descreva em scene o objeto, a ação e o enquadramento vertical, reservando espaço para a manchete curta. Deixe o texto e a marca para a composição final.
+Antes de retornar, releia cada peça. Se uma foto genérica de reunião servir igualmente bem, refaça a cena. Se a legenda ficar resolvida por uma tarefa de vendedor, ou se o CTA servir para qualquer consultoria, refaça o argumento. Evite repetir cenas, teses e títulos entre posts.
 Formato: {"posts":[{"angle":"consulting|training|business","headline":"até 44 caracteres","caption":"texto com parágrafos até 1900 caracteres","scene":"descrição objetiva da imagem"}]}.
 Peças já existentes: ${posts.map(p => p.content_json?.headline).join(' | ')}.
 Newsletter aprovada: ${JSON.stringify(newsletter.content_json).slice(0,18000)}`
@@ -114,7 +115,7 @@ Newsletter aprovada: ${JSON.stringify(newsletter.content_json).slice(0,18000)}`
 async function createBase(post) {
   const result = await edge('image-generate', {
     provider: 'openai', mode: 'premium', prompt: post.content_json.radar_scene +
-      '\nVertical editorial photograph, commercial campaign, deliberate negative space in upper half, no text, logos or lettering.',
+      '\nVertical 4:5 editorial campaign photograph. Make the visual metaphor immediately readable on a phone, with one clear focal point. Keep the subject clear of the headline area in the upper left and the brand footer. No text, logos or lettering.',
     size: '1080x1350'
   });
   const blob = await fetch(result.dataUrl).then(r => r.blob());
@@ -166,7 +167,7 @@ export async function completeArtwork(edition, post, lang, message) {
   }
   const result = await edge('text-generate', {
     provider: 'openai', model: 'gpt-6.2-sol', json: true, max_tokens: 1600, purpose: 'radar.spanish',
-    system: 'Adapte para espanhol latino-americano, preservando a mensagem, fatos, CTA e links. Sem Markdown. Retorne JSON.',
+    system: 'Adapte a peça aprovada para espanhol latino-americano natural. Preserve a decisão de negócio, a ligação da manchete com a imagem, a oferta da VendaMais, o motivo comercial para agir, os fatos e os links. Sem Markdown. Retorne JSON.',
     prompt: `Retorne {"headline":"manchete curta","caption":"legenda completa"}. Português aprovado: ${JSON.stringify(post.content_json)}`
   });
   const translated = JSON.parse(result.text);
