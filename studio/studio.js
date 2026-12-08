@@ -128,8 +128,8 @@ function newsletterPanel(newsletter) {
     <footer class="foot"><div class="actions">${editable ?
       button(editing ? 'edit-newsletter' : 'approve-newsletter', editing ? 'Salvar versão revisada' : 'Aprovar newsletter', 'primary', !!state.pending) +
       (!editing ? button('request-newsletter', 'Solicitar ajustes', '', !!state.pending) : '') :
-      newsletter.is_approved ? button('view-posts', 'Ver posts', 'primary') + button('copy-bitrix', 'Copiar código para modelo HTML Bitrix24') + button('download-bitrix', 'Baixar modelo HTML Bitrix24') : ''}</div>
-    <p>${newsletter.is_approved ? 'Bitrix24: escolha MODELO HTML PERSONALIZADO e cole no código-fonte. Nunca cole as tags HTML em um bloco de texto comum. Faça um envio de teste e confira o layout antes de agendar.' : editable ? 'A publicação será aprovada na última etapa.' : 'Edição do histórico.'}</p></footer></section>`;
+      newsletter.is_approved ? button('view-posts', 'Ver posts') + button('open-bitrix-source', 'Abrir código HTML para copiar', 'primary') + button('copy-bitrix', 'Copiar código') + button('download-bitrix', 'Baixar arquivo HTML') : ''}</div>
+    <p>${newsletter.is_approved ? 'Para o Bitrix24, use Abrir código HTML para copiar. A nova aba mostra o código em texto puro: Ctrl+A, Ctrl+C. Cole no código-fonte do MODELO HTML PERSONALIZADO, nunca em um bloco de texto. Envie um teste e só programe após receber a newsletter diagramada.' : editable ? 'A publicação será aprovada na última etapa.' : 'Edição do histórico.'}</p></footer></section>`;
 }
 function currentPost() { return state.detail.posts.find(p => p.angle === state.angle); }
 function postStatus(post) {
@@ -231,8 +231,9 @@ function publicationPanel(newsletter, approved) {
       <td>${brand(row.lang)}<small>Instagram e LinkedIn</small></td><td>${slot(row.key, row.time, row.record)}</td>
       <td>${remoteStatus(row.record, state.remote?.posts?.[row.key])}</td></tr>`).join('')}</tbody></table></div>
     <footer class="foot"><div class="actions">
-      ${newsletter?.is_approved ? button('copy-bitrix', 'Copiar HTML Bitrix24', '', !!state.pending) +
-      button('download-bitrix', 'Baixar HTML Bitrix24', '', !!state.pending) : ''}
+      ${newsletter?.is_approved ? button('open-bitrix-source', 'Abrir código HTML para copiar', 'primary', !!state.pending) +
+      button('copy-bitrix', 'Copiar código', '', !!state.pending) +
+      button('download-bitrix', 'Baixar arquivo HTML', '', !!state.pending) : ''}
       ${editable ? button('register-bitrix','Registrar campanha real no Bitrix24','',!!state.pending) : ''}
       ${editable && (!wpId || rows.some(row => !row.record)) ? button('approve-schedule',state.remote?.plan ? 'Retomar programação' : 'Aprovar programação','accent',!!state.pending || !bitrix.recorded) : ''}
       ${(wpId || publications.length || editable) ? button('check-schedule','Conferir situação','',!!state.pending) : ''}
@@ -318,9 +319,24 @@ async function onAction(action) {
   const { edition, newsletters, posts, publications } = state.detail;
   const newsletter = selectedNewsletter(newsletters);
   const post = currentPost();
-  if (action === 'copy-bitrix' || action === 'download-bitrix') {
+  if (action === 'copy-bitrix' || action === 'download-bitrix' || action === 'open-bitrix-source') {
     const html = approvedHtmlForBitrix(newsletter, edition.edition_date);
-    if (action === 'download-bitrix') {
+    if (action === 'open-bitrix-source') {
+      // Successful Radar 31 workflow: show UTF-8 HTML as plain text, not as a rendered page.
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/plain;charset=utf-8' }));
+      const tab = window.open(url, '_blank');
+      if (!tab) {
+        URL.revokeObjectURL(url);
+        modal('Código HTML aprovado para o Bitrix24',
+          '<p class="muted">Nova aba bloqueada. Selecione o código abaixo e copie para o editor de código-fonte do MODELO HTML PERSONALIZADO.</p>' +
+          '<label class="field">Código-fonte<textarea rows="12" readonly>' + esc(html) + '</textarea></label>',
+          'Fechar', async () => {});
+        dialog.querySelector('textarea')?.select();
+      } else {
+        setTimeout(() => URL.revokeObjectURL(url), 120000);
+        announce('Código aberto como texto puro. Ctrl+A, Ctrl+C; cole no código-fonte do Bitrix24 e confira o teste.');
+      }
+    } else if (action === 'download-bitrix') {
       const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
       const anchor = document.createElement('a');
       anchor.href = url;
