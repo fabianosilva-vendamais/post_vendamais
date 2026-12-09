@@ -4,11 +4,14 @@ export const STUDIO_TEXT_MODEL = 'gpt-6.2-sol';
 export function resolveOpenAITextModel(requested, configured) {
   const model = String(requested || configured || '').trim();
   // Older saved Studio settings and deployments may still send GPT-5's previous alias.
-  return !model || /^(?:gpt-5|gpt-5-2025-08-07)$/i.test(model) ? STUDIO_TEXT_MODEL : model;
+  if (!model || /^(?:gpt-5(?:-2025-08-07)?|gpt-5-pro(?:-2025-10-06)?|o3(?:-2025-04-16)?|o3-pro(?:-2025-06-10)?)$/i.test(model)) return STUDIO_TEXT_MODEL;
+  if (/^gpt-5-mini(?:-2025-08-07)?$/i.test(model)) return 'gpt-6.1-terra';
+  if (/^gpt-5-nano(?:-2025-08-07)?$/i.test(model)) return 'gpt-6-luna';
+  return model;
 }
 export function openAIJSONOptions(model, requested = 8000) {
-  const reasoning = /^(?:gpt-5(?:$|[.-])|gpt-6\.2-sol$)/.test(model || '');
-  return { max_completion_tokens: Math.max(reasoning ? 4096 : 1, Number(requested) || 8000), ...(reasoning ? { reasoning_effort: 'low' } : {}) };
+  const reasoning = /^(?:gpt-5(?:$|[.-])|gpt-6(?:$|[.-]))/.test(model || '');
+  return { max_completion_tokens: Math.max(reasoning ? 4096 : 1, Number(requested) || 8000), ...(reasoning ? { reasoning_effort: model === 'gpt-6.2-astra' ? 'high' : 'low' } : {}) };
 }
 export function completeJSON(text) {
   if (typeof text !== 'string' || !text.trim()) throw new Error('empty');
