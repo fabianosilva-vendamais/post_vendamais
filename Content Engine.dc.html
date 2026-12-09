@@ -657,6 +657,19 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <sc-if value="{{ nl.is_approved }}" hint-placeholder-val="{{ false }}"><button onClick="{{ unapproveNewsletter }}" style="background:#fff;border:1px solid #E6E2DA;border-radius:4px;padding:8px 12px;font-size:12px;font-weight:600;color:#5E6770">Reabrir edição</button></sc-if>
           </div>
         </div>
+        <details style="background:#fff;border:1px solid #E6E2DA;border-radius:12px;padding:14px 20px">
+          <summary style="cursor:pointer;font-size:14px;font-weight:600;color:#16263A">Conversa estratégica sobre esta edição</summary>
+          <div style="font-size:12px;color:#5E6770;margin:8px 0">Consulte o histórico, questione a pauta e refine a abordagem. Nada é alterado ou publicado automaticamente.</div>
+          <sc-for list="{{ strategyTurns }}" as="t" hint-placeholder-count="0">
+            <div style="border-top:1px solid #E6E2DA;padding:10px 0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere"><strong>Você</strong><div>{{ t.question }}</div><strong>IA estratégica</strong><div>{{ t.answer }}</div></div>
+          </sc-for>
+          <textarea value="{{ strategyQuestion }}" onChange="{{ onStrategyQuestion }}" placeholder="O que devemos repensar nesta edição?" rows="3" style="width:100%;box-sizing:border-box;border:1px solid #E6E2DA;border-radius:6px;padding:10px;font:inherit"></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <button onClick="{{ askStrategy }}" disabled="{{ strategyDisabled }}" style="background:#16263A;color:#fff;border:0;border-radius:4px;padding:8px 14px;font-size:12px;font-weight:600">Conversar</button>
+            <sc-if value="{{ strategyHasInstruction }}" hint-placeholder-val="{{ false }}"><button onClick="{{ useStrategyInstruction }}" disabled="{{ busy }}" style="background:#fff;border:1px solid #16263A;border-radius:4px;padding:8px 14px;font-size:12px;color:#16263A">Usar sugestão no campo de reescrita</button></sc-if>
+          </div>
+          <div style="margin-top:6px;font-size:12px;color:#5E6770;white-space:pre-wrap">{{ strategyInstruction }}</div>
+        </details>
         <!-- QA -->
         <div style="{{ qaPanelStyle }}">
           <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
@@ -1079,6 +1092,7 @@ class Component extends DCLogic {
     const base = document.baseURI;
     const [store, providers, prompts, qa, nl, sources, brand] = await Promise.all(['store', 'providers', 'prompts', 'qa', 'newsletter-render', 'sources', 'brand-rules'].map(n => import(new URL(`engine/${n}.js?vm202611011656`, base).href)));
     this.M = { store, providers, prompts, qa, nl, sources, brand };
+    this.M.strategy2027 = await import(new URL('engine/strategy-2027.mjs?vm20271209p1', base).href);
     const db = store.db;
     if (!db.prompt_templates.length) { db.prompt_templates = prompts.PROMPTS.map(p => ({ ...p })); store.save(); }
     else { let changed = false; for (const p of prompts.PROMPTS) { const cur = db.prompt_templates.find(x => x.id === p.id); if (!cur) { db.prompt_templates.push({ ...p }); changed = true; } else if ((cur.version || 0) < p.version && !cur.custom) { Object.assign(cur, p); changed = true; } } if (changed) store.save(); }
@@ -1281,6 +1295,21 @@ class Component extends DCLogic {
   undo = () => { const v = this.currentNL(); if (!v || !this.undoStack.length) return; this.redoStack.push(JSON.stringify(v.content_json)); v.content_json = JSON.parse(this.undoStack.pop()); v.score = null; this.save('Autosave'); this.forceUpdate(); };
   redo = () => { const v = this.currentNL(); if (!v || !this.redoStack.length) return; this.undoStack.push(JSON.stringify(v.content_json)); v.content_json = JSON.parse(this.redoStack.pop()); v.score = null; this.save('Autosave'); this.forceUpdate(); };
   toggleLock = (e) => { this.NL().toggleLock(this, e.currentTarget.dataset.path); this.forceUpdate(); };
+  onStrategyQuestion = (e) => this.setState({ strategyQuestion: e.target.value, strategyEdition: this.state.editionId });
+  askStrategy = () => this.run('Analisando estratégia editorial', async () => {
+    const ed = this.edition(), v = this.currentNL(), question = String(this.state.strategyQuestion || '').trim();
+    if (!ed || !v || !question || this.state.strategyEdition !== ed.id) return;
+    if (question.length > 3000) throw new Error('Limite de 3.000 caracteres por mensagem.');
+    const lib = this.M.strategy2027;
+    const turns = v.meta?.strategy_dialogue || [];
+    const args = lib.buildContext({ edition: ed, version: v, editions: this.db().editions, versions: this.db().newsletter_versions, turns, question, policy: lib.STRATEGIC_POLICY });
+    const out = lib.validateAdvisory(await this.M.providers.textJSON(args));
+    if (this.currentNL()?.id !== v.id || this.edition()?.id !== ed.id) throw new Error('A edição mudou durante a análise. Nenhum conteúdo foi alterado.');
+    v.meta = v.meta || {}; v.meta.strategy_dialogue = [...turns, {question, ...out, at: new Date().toISOString()}].slice(-20);
+    this.M.store.audit('strategy.dialogue', 'newsletter_version', v.id, {});
+    this.save(); this.setState({strategyQuestion:'', strategyEdition:ed.id}); this.forceUpdate();
+  });
+  useStrategyInstruction = () => { const turns = this.currentNL()?.meta?.strategy_dialogue || []; const instruction = turns[turns.length-1]?.suggested_instruction; if (instruction) { this.setState({regenInstruction:instruction}); this.toast('Sugestão copiada para a instrução de reescrita. Escolha o bloco que deseja revisar.'); } };
   onRegenInstruction = (e) => this.setState({ regenInstruction: e.target.value });
   regenBlock = (e) => { const path = e.currentTarget.dataset.path; return this.run(`Regenerando ${path}`, async () => { await this.NL().rewriteBlock(this, path, this.state.regenInstruction); this.toast(`Bloco ${this.M.qa.humanPath(path)} reescrito pela IA. O restante não mudou. Use Desfazer se preferir a versão anterior.`); this.forceUpdate(); }); };
   removeItem = (e) => { const { path, idx } = e.currentTarget.dataset; const v = this.currentNL(); const arr = this.NL().getPath(v.content_json, path); if (!Array.isArray(arr)) return; const next = arr.filter((_, i) => i !== Number(idx)); this.NL().edit(this, path, next); this.forceUpdate(); };
@@ -1311,12 +1340,13 @@ class Component extends DCLogic {
       try { const url = await SB.upload('brand', `email/${ed ? 'n' + ed.brief.number : 'x'}/${hash}.${ext}`, dataUrl); seen.set(src, url); n++; } catch (err) { console.warn('upload imagem e-mail', err); failed = (failed || 0) + 1; }
     }
     for (const [a, b] of seen) html = html.split(`src="${a}"`).join(`src="${b}"`);
-    if (failed) this.toast(`${failed} imagem(ns) não puderam ser hospedadas; o HTML foi gerado mesmo assim. Verifique se o bucket 'brand' existe no Supabase.`, 'error'); else if (n) this.toast(`${n} imagem(ns) hospedada(s) com URL pública. O HTML está pronto para o Bitrix.`);
+    if (failed) throw new Error(`${failed} imagem(ns) não puderam ser hospedadas. Exportação interrompida; verifique o Storage.`); else if (n) this.toast(`${n} imagem(ns) hospedada(s); verificando estrutura do HTML.`);
     return html;
   }
-  copyHtml = () => this.run('Preparando o HTML', async () => { const o = this.outputs(); o.html = await this.publicHtml(o.html); await navigator.clipboard.writeText(o.html); this.M.store.audit('newsletter.export.copy_html', 'edition', this.edition().id, {}); this.markExported(); this.toast('HTML copiado.'); });
+  validateExportHtml(html) { const result = this.M.strategy2027.emailPreflight(html); if (!result.ok) throw new Error('Exportação bloqueada: ' + result.errors.join(' ')); return html; }
+  copyHtml = () => this.run('Preparando o HTML', async () => { const o = this.outputs(); o.html = this.validateExportHtml(await this.publicHtml(o.html)); await navigator.clipboard.writeText(o.html); this.M.store.audit('newsletter.export.copy_html', 'edition', this.edition().id, {}); this.markExported(); this.toast('HTML copiado.'); });
   copyText = async () => { const o = this.outputs(); await navigator.clipboard.writeText(o.text); this.toast('Texto simples copiado.'); };
-  downloadHtml = () => this.run('Preparando o HTML', async () => { const o = this.outputs(); o.html = await this.publicHtml(o.html); const ed = this.edition(); this.NL().download(`radar-vendamais-ed${String(ed.brief.number).padStart(2, '0')}.html`, o.html, 'text/html'); this.M.store.audit('newsletter.export.html', 'edition', ed.id, {}); this.markExported(); });
+  downloadHtml = () => this.run('Preparando o HTML', async () => { const o = this.outputs(); o.html = this.validateExportHtml(await this.publicHtml(o.html)); const ed = this.edition(); this.NL().download(`radar-vendamais-ed${String(ed.brief.number).padStart(2, '0')}.html`, o.html, 'text/html'); this.M.store.audit('newsletter.export.html', 'edition', ed.id, {}); this.markExported(); });
   downloadTxt = () => { const o = this.outputs(); const ed = this.edition(); this.NL().download(`radar-vendamais-ed${String(ed.brief.number).padStart(2, '0')}.txt`, o.text); this.M.store.audit('newsletter.export.txt', 'edition', ed.id, {}); };
   markExported() { const ed = this.edition(); ed.exports = ed.exports || {}; ed.exports.newsletter = this.M.store.now(); if (ed.status === 'approved' || (ed.status === 'newsletter_approved' && ed.exports.posts)) this.setStatus(ed, 'exported'); this.save(); }
 
@@ -1366,6 +1396,7 @@ class Component extends DCLogic {
     out.nl = v; out.nlNotApproved = !v.is_approved; out.nlApprovedLabel = v.is_approved ? 'Aprovada · fonte-mãe' : 'Em edição'; out.nlApprovedChip = `display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:600;background:${v.is_approved ? '#DCFCE7' : '#E6E2DA'};color:${v.is_approved ? '#15803D' : '#5E6770'}`;
     const det = v.qa_json?.deterministic || this.M.qa.deterministicChecks(c, this.evidence(ed.id), 'newsletter', NLm.qaOpts(v)); out.nlMeta = `${det.wordCount} palavras · ${v.origin === 'ai' ? 'gerada pela IA' : v.origin === 'human' ? 'salva pelo editor' : 'restaurada'} em ${fmtDT(v.created_at)} · ${Object.keys(locks).filter(k => locks[k]).length} bloco(s) fixado(s)`;
     out.noUndo = !this.undoStack.length; out.noRedo = !this.redoStack.length; out.regenInstruction = S.regenInstruction || '';
+    out.strategyTurns = v.meta?.strategy_dialogue || []; out.strategyQuestion = S.strategyEdition === ed.id ? S.strategyQuestion || '' : ''; out.strategyDisabled = S.busy || !out.strategyQuestion.trim(); out.strategyInstruction = out.strategyTurns[out.strategyTurns.length-1]?.suggested_instruction || ''; out.strategyHasInstruction = !!out.strategyInstruction;
     const R = this.M.store.activeRules(); const ai = v.qa_json?.ai; const EV = this.evidence(ed.id); const HP = (x) => ({ ...x, where: this.M.qa.humanPath(x.where), text: this.M.qa.humanRefs(x.text, EV), fix: x.fix ? this.M.qa.humanRefs(x.fix, EV) : x.fix }); const blockers = [...det.blockers, ...(this.M.qa.aiBlockers(c, ai).map(i => ({ where: i.where, text: i.text + (i.fix ? ' Correção: ' + i.fix : '') })))].map(HP);
     const ready = v.score != null && v.score >= R.qa.threshold && blockers.length === 0;
     out.qa = { scoreLabel: v.score == null ? '–' : String(v.score), sealLabel: v.score == null ? 'Sem revisão' : ready ? 'Pronta' : blockers.length ? 'Bloqueada' : `Abaixo de ${R.qa.threshold}`, sealStyle: `padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;background:${v.score == null ? '#E6E2DA' : ready ? '#DCFCE7' : '#FEE2E2'};color:${v.score == null ? '#5E6770' : ready ? '#15803D' : '#B91C1C'}`,
