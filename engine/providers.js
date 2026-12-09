@@ -62,7 +62,7 @@ async function rawTextJSON({ system, prompt, maxTokens = 8000, purpose = 'text' 
     model = db.settings.builtin_model || 'claude-sonnet-4-5';
     raw = await window.claude.complete({ model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] });
   } else {
-    model = db.settings.text_model;
+    model = p === 'openai' && purpose === 'strategy.advisory' ? 'gpt-6.2-astra' : db.settings.text_model;
     const res = await edge('text-generate', { provider: p, model, system, prompt, max_tokens: maxTokens, json: true, purpose, ...(needsClarityReview(purpose) ? { timeout_ms: 240000 } : {}) });
     raw = res.text;
   }
