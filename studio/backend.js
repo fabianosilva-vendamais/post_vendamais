@@ -1,7 +1,7 @@
 import { db } from '../engine/store.js?vm202611011656';
 import * as auth from '../engine/supabase.js?vm-email-access-v1';
 import { ANGLES, LANGS, isManaged, plainCaption, storagePath } from './domain.js';
-import { generateEditorialPosts, hasEditorialReview, validateVisualReview } from './post-editorial.js?radar-social-20261214-2';
+import { generateEditorialPosts, hasEditorialReview, validateVisualReview } from './post-editorial.js?radar-social-20261214-3';
 export { hasEditorialReview };
 
 export { auth, db };
@@ -109,6 +109,7 @@ export async function preparePosts(edition, newsletter, posts, regenerate = fals
   }}));
   await change(regenerate?'regenerate_posts':'prepare_posts', edition.id,
     {posts:drafts.map(d=>regenerate?{...d,expected_at:posts.find(p=>p.angle===d.angle).updated_at}:d)});
+  return generated.failures||[];
 }
 async function approvedVisualReferences(post) {
   const recent=await records('posts',{status:'in.(approved,exported)',angle:'eq.'+post.angle,select:'id,meta',order:'updated_at.desc',limit:'6'});

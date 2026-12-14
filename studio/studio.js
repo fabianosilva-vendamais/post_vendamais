@@ -1,4 +1,4 @@
-import * as api from './backend.js?radar-social-20261214-2';
+import * as api from './backend.js?radar-social-20261214-3';
 import { approvedHtmlForBitrix, bitrixCheckpoint, BITRIX_SEGMENTS } from './bitrix.js';
 import { renderEmail, renderPlainText } from '../engine/newsletter-render.js';
 import { ANGLES, LANGS, approvedPost, captionFor, dateLabel, dayInBrazil, isManaged, nextWednesday,
@@ -9,7 +9,7 @@ const dialog = document.querySelector('#dialog');
 const live = document.querySelector('#live');
 const signOut = document.querySelector('#sign-out');
 const state = { editions: [], id: '', detail: null, step: 'newsletter', angle: 'consulting',
-  lang: 'pt', device: 'desktop', pending: '', jobs: '', plan: {}, remote: null };
+  lang: 'pt', device: 'desktop', pending: '', jobs: '', jobError:'', plan: {}, remote: null };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const badge = (text, style = '') => `<span class="badge ${style}">${esc(text)}</span>`;
@@ -54,6 +54,7 @@ async function openEdition(id, preserveStep = false) {
     state.lang = 'pt';
     state.plan = {};
     state.remote = null;
+    state.jobError = '';
   }
   if (!preserveStep) {
     const approvedCount = detail.posts.filter(post => post.angle !== 'meme' && approvedPost(post)).length;
@@ -84,7 +85,7 @@ function render() {
       ${step('newsletter', 'Newsletter', nlStatus)}
       ${step('posts', 'Posts', approved + ' de 3 aprovados')}
       ${step('publication', 'Publicação', known ? known + ' posts registrados' : approved === 3 && newsletter?.is_approved ? 'Aguardando aprovação' : 'Aguardando conteúdo')}
-    </nav>${state.jobs ? message(state.jobs) : ''}${state.pending ? message(state.pending) : ''}
+    </nav>${state.jobs ? message(state.jobs) : ''}${state.pending ? message(state.pending) : ''}${state.jobError && !state.jobs ? message(state.jobError,true) : ''}
     ${state.step === 'newsletter' ? newsletterPanel(newsletter) : state.step === 'posts' ? postsPanel(newsletter) : publicationPanel(newsletter, approved)}`;
   if (state.step === 'newsletter' && newsletter) {
     const frame = app.querySelector('iframe');
@@ -395,14 +396,16 @@ async function backgroundPosts(regenerate=false,instruction='',only='') {
   const progress = label => { state.jobs = label; if(state.id===edition.id)render(); };
   progress('Preparando o conteúdo editorial em português…');
   const failures=[];
+  state.jobError='';
+  const recordFailures=rows=>{for(const row of rows||[])failures.push((ANGLES.find(a=>a.id===row.angle)?.label||row.angle)+': '+row.reason);};
   try {
-    await api.preparePosts(edition, newsletter, posts, regenerate, instruction, progress, only);
+    recordFailures(await api.preparePosts(edition, newsletter, posts, regenerate, instruction, progress, only));
     let refreshed = await api.editionDetails(edition.id);
     // A resumed job must also upgrade pending drafts from the old workflow.
     if(!regenerate){
       const legacy=refreshed.posts.filter(p=>!approvedPost(p)&&!p.meta?.radar_pt_approved&&!p.meta?.final_artworks?.pt&&!api.hasEditorialReview(p.content_json)&&(!only||p.angle===only));
       for(const post of legacy) {
-        await api.preparePosts(edition,newsletter,refreshed.posts,true,post.meta?.radar_note||'',progress,post.angle);
+        recordFailures(await api.preparePosts(edition,newsletter,refreshed.posts,true,post.meta?.radar_note||'',progress,post.angle));
         refreshed=await api.editionDetails(edition.id);
       }
     }
@@ -415,9 +418,9 @@ async function backgroundPosts(regenerate=false,instruction='',only='') {
       } catch(error) { failures.push(name+': '+error.message); }
       if (state.id === edition.id) await openEdition(edition.id, true);
     }
-    if(failures.length)announce('Não foi possível concluir todas as artes. '+failures.join(' | '),true);
+    if(failures.length){state.jobError='Algumas peças não foram liberadas. Os rascunhos anteriores foram preservados onde a revisão falhou. '+failures.join(' | ');announce(state.jobError,true);}
     else announce('Peças em português prontas para sua revisão.');
-  } catch (error) { announce(error.message, true); }
+  } catch (error) { state.jobError=error.message;announce(error.message, true); }
   finally { state.jobs = ''; render(); }
 }
 

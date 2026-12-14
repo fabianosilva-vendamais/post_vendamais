@@ -1,6 +1,6 @@
 // Isolated Radar social workflow. All model outputs are proposals; only audited
 // editorial content is returned for persistence. No DB or publication side effects.
-export const EDITORIAL_VERSION = 'radar-social-2026-12-14.2';
+export const EDITORIAL_VERSION = 'radar-social-2026-12-14.3';
 export const CHECKS = ['clareza','identificacao','valor','estrategia','coerencia','acao'];
 const CONTACT = 'https://vendamais.com.br/contato/';
 const LENSES = {
@@ -46,8 +46,8 @@ export function validateCopy(value, angles) {
 }
 export function validateAudit(value, angles) {
   const rows=ordered(value?.reviews,angles);
-  if(!rows || !rows.every(r=>CHECKS.every(k=>typeof r.checks?.[k]==='boolean') && typeof r.issues==='string' && r.issues.length<=1200)) return null;
-  return rows.map(({angle,checks,issues})=>({angle,checks:Object.fromEntries(CHECKS.map(k=>[k,checks[k]])),issues}));
+  if(!rows || !rows.every(r=>CHECKS.every(k=>typeof r.checks?.[k]==='boolean') && (typeof r.issues==='string'||Array.isArray(r.issues)&&r.issues.every(i=>typeof i==='string')) && String(r.issues).length<=1200)) return null;
+  return rows.map(({angle,checks,issues})=>({angle,checks:Object.fromEntries(CHECKS.map(k=>[k,checks[k]])),issues:Array.isArray(issues)?issues.join(' '):issues}));
 }
 export function validateDirection(value, angles) {
   const rows=ordered(value?.directions,angles);
@@ -72,29 +72,48 @@ export async function generateEditorialPosts({angles, newsletter, examples=[], p
   if(!plans)throw new Error('A estratégia editorial não encontrou teses válidas na newsletter. Os rascunhos anteriores foram preservados.');
   const writingContext={...context,plans};
   const copyTask='Escreva os posts com base no plano aprovado nesta etapa. A manchete precisa nomear o assunto e funcionar sozinha em três segundos, até 65 caracteres e 12 palavras. Subtítulo apenas quando esclarecer tema ou benefício (até 85 caracteres), senão string vazia. Legenda de 120 a 1500 caracteres, parágrafos curtos, primeira frase forte, aprofundamento sem repetir a arte, um aprendizado que o leitor pode aplicar e CTA pertinente com '+CONTACT+'. Use a solução real da VendaMais (diagnóstico/estratégia ou treinamento/desenvolvimento) quando pertinente. No post Negócio o convite principal pode ser compartilhar/discutir a decisão com a liderança, seguido de convite de contato natural. Não escreva nenhuma cena. Retorne {"posts":[{"angle":"frente","headline":"título","subtitle":"","caption":"legenda"}]}.';
-  let feedback=null, drafts, reviews;
-  for(let round=0;round<3;round++){
-    progress(round?'Redação: corrigindo as falhas apontadas…':'Redação: escrevendo manchetes e legendas…');
-    const candidate=validateCopy(await stage(call,'Redator comercial B2B','copy',{...writingContext,previous_candidate:drafts||null,critical_feedback:feedback},copyTask),angles);
-    drafts=candidate.items;
-    if(candidate.issues.length){feedback=candidate.issues;continue;}
+  const accepted=new Map(), acceptedReviews=new Map(), pendingFeedback=new Map();
+  let pending=[...angles], drafts=[];
+  for(let round=0;round<4&&pending.length;round++){
+    progress(round?'Redação: corrigindo apenas as peças reprovadas ('+pending.length+')…':'Redação: escrevendo manchetes e legendas…');
+    const currentContext={...writingContext,angles:pending.map(angle=>({angle,lens:LENSES[angle]})),plans:plans.filter(p=>pending.includes(p.angle)),
+      accepted_do_not_change:[...accepted.values()],previous_candidate:drafts,critical_feedback:Object.fromEntries(pendingFeedback)};
+    const raw=await stage(call,'Redator comercial B2B','copy',currentContext,copyTask+' Retorne APENAS as frentes solicitadas em angles. As peças aceitas não podem ser editadas.');
+    const valid=[];
+    const rows=ordered(raw?.posts,pending);
+    if(!rows){for(const a of pending)pendingFeedback.set(a,'Resposta fora do schema. Retorne somente as frentes solicitadas com as chaves exatas.');continue;}
+    drafts=rows;
+    for(const p of rows){
+      const d=validateCopy({posts:[p]},[p.angle]);
+      if(d.issues.length){pendingFeedback.set(p.angle,d.issues.join(' '));continue;}
+      if([...accepted.values(),...valid].some(a=>norm(a.headline)===norm(p.headline))){pendingFeedback.set(p.angle,'Manchete repetida de outra frente.');continue;}
+      valid.push(d.items[0]);
+    }
+    if(!valid.length)continue;
     progress('Editor crítico: avaliando clareza e valor…');
-    const audit=await stage(call,'Editor crítico independente. Você pode reprovar todas as peças. Não dê sinal verde por cortesia.','critique',
-      {...writingContext,candidate:drafts},
-      'Avalie cada peça separadamente, como CEO ocupado que nunca leu a newsletter. Marque false quando qualquer critério falhar: clareza (entendeu o assunto e relevância em 3 segundos sem legenda? nem parece outro assunto?), identificacao (situação de negócios frequente, vocabulário comum?), valor (aprendizado específico, concreto e útil, não mera obviedade?), estrategia (serviço e público certos, alinhamento a crescimento rentável quando pertinente?), coerencia (título, apoio, copy, tese e fonte dizem a mesma coisa; nenhuma invenção ou repetição entre peças?), acao (CTA concreto e natural, leitor sabe por que agir?). Se houver ambiguidade ou dificuldade, reprove de verdade e descreva o ajuste específico. Retorne {"reviews":[{"angle":"frente","checks":{"clareza":true,"identificacao":true,"valor":true,"estrategia":true,"coerencia":true,"acao":true},"issues":"motivos ou vazio"}]}.');
-    reviews=validateAudit(audit,angles);
-    if(reviews&&reviews.every(r=>CHECKS.every(k=>r.checks[k]===true)))break;
-    feedback=reviews||['Resposta do editor crítico inválida. Faça nova redação e revisão.'];
-    reviews=null;
+    const audit=await stage(call,'Editor crítico independente. Não dê sinal verde por cortesia; tampouco reprove por preferência de estilo.','critique',
+      {...currentContext,candidate:valid},
+      'Avalie CADA peça do candidato ATUAL separadamente, como CEO ocupado que nunca leu a newsletter. Retorne uma review por candidato, não pelas frentes já aceitas. Critérios: clareza (entendeu assunto e relevância em 3 segundos?), identificacao (situação frequente e vocabulário comercial natural?), valor (aprendizado concreto e útil?), estrategia (público e serviço coerentes?), coerencia (título, apoio, copy, tese e fonte consistentes, sem invenção ou repetição de outra frente?), acao (próximo passo concreto e natural?). Marque false apenas quando houver falha MATERIAL que prejudica o leitor ou viola a fonte; não exija perfeição estética nem reprove porque você escreveria diferente. Nunca exija números, estudos ou exemplos que a newsletter não contém. Se reprovar, descreva o trecho exato, a causa e uma correção objetiva viável. Se aprovar, issues vazio. Retorne {"reviews":[{"angle":"frente","checks":{"clareza":true,"identificacao":true,"valor":true,"estrategia":true,"coerencia":true,"acao":true},"issues":"motivo ou vazio"}]}.');
+    const checked=validateAudit(audit,valid.map(p=>p.angle));
+    if(!checked){for(const p of valid)pendingFeedback.set(p.angle,'Resposta de revisão inválida; confira o schema.');continue;}
+    for(const r of checked){
+      if(CHECKS.every(k=>r.checks[k]===true)){accepted.set(r.angle,valid.find(p=>p.angle===r.angle));acceptedReviews.set(r.angle,r);pendingFeedback.delete(r.angle);}
+      else pendingFeedback.set(r.angle,r.issues||'Critérios reprovados: '+CHECKS.filter(k=>!r.checks[k]).join(', '));
+    }
+    pending=pending.filter(a=>!accepted.has(a));
   }
-  if(!reviews||!drafts)throw new Error('A revisão editorial reprovou as peças após as tentativas de correção. Os rascunhos anteriores foram preservados.');
+  if(!accepted.size)throw new Error('A revisão editorial não liberou os textos. '+[...pendingFeedback].map(([a,n])=>a+': '+n).join(' | ').slice(0,500));
+  drafts=angles.filter(a=>accepted.has(a)).map(a=>accepted.get(a));
+  const reviews=[...acceptedReviews.values()], acceptedAngles=drafts.map(p=>p.angle);
   progress('Direção de arte: traduzindo as mensagens aprovadas em imagens…');
   const artTask='Crie uma direção de arte vertical 4:5 publicitária premium e reconhecível para cada texto FINAL. NÃO mude título, subtítulo, tese ou legenda. Priorize uma cena, objeto ou ação familiar que mostre a ideia comercial com leitura em dois segundos. O leitor não deve precisar decifrar por que há lâmpadas, caixas, trens ou outros símbolos desconectados. Metáfora só quando o vínculo é imediato; fotografia realista e concreta quando for mais clara. Uma ação visual, um ponto focal. O título e subtítulo serão colocados no alto à esquerda, em branco sobre gradiente marinho; deixe essa área livre e o assunto visível no meio ou embaixo, acima do rodapé. Não incluir texto, marcas, números, letras ou logo na imagem-base. Dê cenas distintas e descreva em scene composição, ação, ambiente e objeto central, e em visual_rationale por que o leitor entende a ligação sem ler a legenda. Retorne {"directions":[{"angle":"frente","scene":"descrição","visual_rationale":"ligação objetiva"}]}.';
   let directions;
-  for(let i=0;i<2&&!directions;i++)directions=validateDirection(await stage(call,'Diretor de arte de campanhas B2B','direction',{plans,posts:drafts,editor_feedback:instruction},artTask),angles);
+  for(let i=0;i<2&&!directions;i++)directions=validateDirection(await stage(call,'Diretor de arte de campanhas B2B','direction',{plans:plans.filter(p=>acceptedAngles.includes(p.angle)),posts:drafts,editor_feedback:instruction},artTask),acceptedAngles);
   if(!directions)throw new Error('A direção de arte retornou uma proposta incompleta. Os rascunhos anteriores foram preservados.');
-  return drafts.map(d=>({ ...d, ...directions.find(a=>a.angle===d.angle),
+  const output=drafts.map(d=>({ ...d, ...directions.find(a=>a.angle===d.angle),
     editorial:{version:EDITORIAL_VERSION,plan:plans.find(p=>p.angle===d.angle),review:reviews.find(p=>p.angle===d.angle),visual_rationale:directions.find(a=>a.angle===d.angle).visual_rationale,reference_count:examples.length,feedback:instruction.slice(0,2000)} }));
+  output.failures=pending.map(a=>({angle:a,reason:pendingFeedback.get(a)||'Revisão editorial não aprovada.'}));
+  return output;
 }
 export const hasEditorialReview = content => content?.radar_editorial?.version===EDITORIAL_VERSION &&
   CHECKS.every(k=>content.radar_editorial.review?.checks?.[k]===true);

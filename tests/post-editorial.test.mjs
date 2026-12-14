@@ -12,7 +12,7 @@ const directions=angles.map((angle,i)=>({angle,scene:'Cena publicitária distint
 const reply=v=>({text:JSON.stringify(v)});
 function fixture(override={}){
   let history=[];
-  const call=async x=>{const purpose=x.purpose.split('.').at(-1);history.push(purpose);let fn=override[purpose];if(fn)return reply(fn(history.filter(a=>a===purpose).length,x));return reply({strategy:{plans},copy:{posts},critique:{reviews},direction:{directions}}[purpose]);};
+  const call=async x=>{const purpose=x.purpose.split('.').at(-1);history.push(purpose);let fn=override[purpose];let v=fn?fn(history.filter(a=>a===purpose).length,x):{strategy:{plans},copy:{posts},critique:{reviews},direction:{directions}}[purpose];const ctx=JSON.parse(x.prompt).context;const current=purpose==='critique'?ctx.candidate.map(p=>p.angle):purpose==='copy'?ctx.angles.map(p=>p.angle):purpose==='direction'?ctx.posts.map(p=>p.angle):angles;const key=Object.keys(v)[0];return reply({[key]:v[key].filter(p=>current.includes(p.angle))});};
   return {history,call,run:()=>generateEditorialPosts({angles,newsletter,call,instruction:'Usar palavras comuns',examples:[{headline:'Exemplo aprovado'}]})};
 }
 test('sequence strategy -> copy -> independent audit -> art, with audit persisted',async()=>{
@@ -24,13 +24,14 @@ test('critical rejection triggers a new copy and independent audit before any ar
   let f=fixture({critique:n=>({reviews:n===1?bad:reviews})});
   await f.run();assert.deepEqual(f.history,['strategy','copy','critique','copy','critique','direction']);
 });
-test('three critical rejections block art and leave prior content untouched',async()=>{
-  const bad=structuredClone(reviews);bad[0].checks.valor=false;
-  const f=fixture({critique:()=>({reviews:bad})});await assert.rejects(f.run(),/reprovou/);assert.ok(!f.history.includes('direction'));
+test('repeated rejection does not discard independently accepted pieces',async()=>{
+  const bad=structuredClone(reviews);bad[0].checks.valor=false;bad[0].issues='Faltou valor concreto';
+  const f=fixture({critique:()=>({reviews:bad})});const r=await f.run();assert.equal(r.length,2);assert.equal(r.failures[0].angle,'consulting');assert.ok(f.history.includes('direction'));
 });
+test('when all pieces are materially rejected no art direction occurs',async()=>{const bad=structuredClone(reviews);for(const r of bad){r.checks.valor=false;r.issues='Faltou valor concreto';}const f=fixture({critique:()=>({reviews:bad})});await assert.rejects(f.run(),/não liberou/);assert.ok(!f.history.includes('direction'));});
 test('headline/CTA failures prevent audit until repaired',async()=>{
   let invalid=structuredClone(posts);invalid[1].caption='Sem contato.';let f=fixture({copy:n=>({posts:n===1?invalid:posts})});
-  await f.run();assert.deepEqual(f.history,['strategy','copy','copy','critique','direction']);
+  await f.run();assert.deepEqual(f.history,['strategy','copy','critique','copy','critique','direction']);
 });
 test('source anchors and exact set of angles enforced',()=>{
   assert.equal(validatePlan({plans},angles,JSON.stringify(newsletter)).length,3);
