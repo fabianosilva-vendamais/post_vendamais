@@ -99,7 +99,7 @@ export async function preparePosts(edition, newsletter, posts, regenerate = fals
 Escreva para quem decide sobre receita, margem e investimento comercial. Abra com uma pergunta ou afirmação que mostre o que está em jogo, sem repetir a manchete da arte. Use a cena como entrada para uma decisão que continue relevante mesmo se o leitor já tiver CRM ou a equipe estiver completa. Explique como uma oferta real da VendaMais ajuda nessa decisão. Feche convidando o leitor a conversar sobre um resultado específico em https://vendamais.com.br/contato/. Não invente ofertas, números ou garantias.
 Um único copy serve LinkedIn e Instagram. Varie as aberturas e os convites conforme o assunto. Cada peça precisa de uma ideia visual própria, compreensível no celular em dois ou três segundos. Pense no troféu sobre o dinheiro triturado: o objeto conta a história da meta batida à custa da margem. Crie outra imagem para a tensão desta peça. Descreva em scene o objeto, a ação e o enquadramento vertical, reservando espaço para a manchete curta. Deixe o texto e a marca para a composição final.
 Antes de retornar, releia cada peça. Se uma foto genérica de reunião servir igualmente bem, refaça a cena. Se a legenda ficar resolvida por uma tarefa de vendedor, ou se o CTA servir para qualquer consultoria, refaça o argumento. Evite repetir cenas, teses e títulos entre posts.
-Formato: {"posts":[{"angle":"consulting|training|business","headline":"até 44 caracteres","caption":"texto com parágrafos até 1900 caracteres","scene":"descrição objetiva da imagem"}]}.
+Antes de imaginar a arte, selecione uma grande ideia comercial da versão APROVADA da newsletter, não um exemplo operacional. Escreva a manchete e a legenda primeiro. A manchete deve ser compreendida isoladamente em três segundos por um empresário. Se necessário, acrescente subtítulo curto que esclareça o tema. Evite perguntas enigmáticas, situações raras e expressões como "o extra", "pedido grande merece prospecção" ou "capacidade reservada". A legenda aprofunda a mensagem, com vocabulário natural, parágrafos curtos e benefício comercial concreto. Só depois descreva uma imagem que comunique a mesma ideia. Releia como um CEO sem contexto e refaça qualquer peça ambígua. Formato: {"posts":[{"angle":"consulting|training|business","headline":"até 65 caracteres","subtitle":"opcional, até 85 caracteres","caption":"texto com parágrafos até 1500 caracteres","scene":"descrição objetiva da imagem"}]}.
 Diretrizes obrigatórias: linguagem comercial brasileira natural, frases curtas, clareza imediata, sem jargão operacional ou cenários raros. Consultoria: estratégia, diagnóstico, crescimento rentável. Treinamento: desenvolvimento de vendedores e líderes, habilidades comerciais e resultados. Negócio: reflexão executiva compartilhável, não repetir a tese de consultoria. Manchetes provocativas, concretas e autônomas. Use metáforas visuais ousadas e distintas, objetos expressivos, composição publicitária premium; não use mãos com documentos, reuniões genéricas, caixas ou agendas como solução padrão. CTA específico ao serviço, sem repetir fórmulas. Use exemplos aprovados como referência de tom, nunca copie: ${JSON.stringify(examples).slice(0,10000)}.\nOrientação de revisão: ${instruction}.\nPeças já existentes: ${posts.map(p => p.content_json?.headline).join(' | ')}.
 Newsletter aprovada: ${JSON.stringify(newsletter.content_json).slice(0,18000)}`
   });
@@ -108,7 +108,7 @@ Newsletter aprovada: ${JSON.stringify(newsletter.content_json).slice(0,18000)}`
     const draft = parsed.posts?.find(p => p.angle === angle.id);
     if (!draft?.headline || !draft.caption || !draft.scene) throw new Error('A preparação retornou uma peça incompleta.');
     return { angle: angle.id, origin: 'ai', content: {
-      headline: plainCaption(draft.headline), radar_scene: String(draft.scene).slice(0, 800),
+      headline: plainCaption(draft.headline), subtitle: plainCaption(draft.subtitle || ''), radar_scene: String(draft.scene).slice(0, 800),
       caption: { body: plainCaption(draft.caption), hashtags: [] }
     } };
   });
@@ -137,7 +137,7 @@ async function createBase(post) {
   await call('/storage/v1/object/images/' + path, { method: 'POST', file: blob });
   return { path, blob };
 }
-async function brandedImage(background, headline, name) {
+async function brandedImage(background, headline, name, subtitle = '') {
   const [image, logo] = await Promise.all([
     createImageBitmap(background), fetch('/assets/brand/logo-negativo.png').then(r => r.blob()).then(createImageBitmap)
   ]);
@@ -164,6 +164,7 @@ async function brandedImage(background, headline, name) {
   }
   if (lines.length > 4) throw new Error('A manchete ficou longa para a arte. Envie uma versão com manchete curta.');
   lines.forEach((line, i) => ctx.fillText(line, 78, 220 + i * 91, 915));
+  if(subtitle){ctx.font='500 44px Arial';const sub=[];for(const word of subtitle.split(/\s+/)){const next=sub.length?sub.at(-1)+' '+word:word;if(!sub.length||ctx.measureText(next).width>890)sub.push(word);else sub[sub.length-1]=next;}sub.slice(0,3).forEach((line,i)=>ctx.fillText(line,78,220+lines.length*91+18+i*54,915));}
   ctx.fillStyle = 'rgba(15,30,46,.90)';
   ctx.fillRect(0, 1200, 1080, 150);
   const logoWidth=340,logoHeight=logoWidth*logo.height/logo.width;
@@ -176,14 +177,14 @@ async function brandedImage(background, headline, name) {
 export async function completeArtwork(edition, post, lang, message) {
   if (lang === 'pt') {
     const base = await createBase(post);
-    const file = await brandedImage(base.blob, post.content_json.headline, post.angle + '_PT');
+    const file = await brandedImage(base.blob, post.content_json.headline, post.angle + '_PT', post.content_json.subtitle || '');
     await saveArt(edition, post, lang, file, base.path);
     return;
   }
   const result = await edge('text-generate', {
     provider: 'openai', model: 'gpt-6.2-sol', json: true, max_tokens: 1600, purpose: 'radar.spanish',
     system: 'Adapte a peça aprovada para espanhol latino-americano natural. Preserve a decisão de negócio, a ligação da manchete com a imagem, a oferta da VendaMais, o motivo comercial para agir, os fatos e os links. Sem Markdown. Retorne JSON.',
-    prompt: `Retorne {"headline":"manchete curta","caption":"legenda completa"}. Português aprovado: ${JSON.stringify(post.content_json)}`
+    prompt: `Retorne {"headline":"manchete curta","subtitle":"subtítulo traduzido se existir","caption":"legenda completa"}. Português aprovado: ${JSON.stringify(post.content_json)}`
   });
   const translated = JSON.parse(result.text);
   await change('edit_caption', edition.id, { post_id: post.id, expected_at: post.updated_at, lang, text: plainCaption(translated.caption) });
@@ -195,7 +196,7 @@ export async function completeArtwork(edition, post, lang, message) {
   }
   const url = await signImage('images', path);
   const background = await fetch(url).then(response => response.blob());
-  await saveArt(edition, updated, lang, await brandedImage(background, plainCaption(translated.headline), post.angle + '_ES'), path);
+  await saveArt(edition, updated, lang, await brandedImage(background, plainCaption(translated.headline), post.angle + '_ES', plainCaption(translated.subtitle || '')), path);
 }
 
 export const artworkReady = (post, lang) => {
