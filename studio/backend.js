@@ -205,8 +205,12 @@ export async function editorialConversation({brief, history, draft, instruction,
 }
 
 export async function suggestComplements(source) {
-  const result=await edge('text-generate',{provider:'openai',model:'gpt-6.2-sol',json:true,max_tokens:400,purpose:'radar.complements',system:'Editor comercial VendaMais. Sugira apenas um CTA curto, claro, específico ao artigo, em português brasileiro, dirigido a decisores. Não invente episódios, eventos, links ou fatos. Retorne JSON com cta.',prompt:JSON.stringify({article:String(source).slice(0,22000)})});
-  const data=JSON.parse(String(result.text||'').trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/g,''));
-  if(typeof data.cta!=='string'||!data.cta.trim()||data.cta.length>100)throw new Error('Não foi possível obter uma sugestão válida.');
-  return {cta:data.cta.trim()};
+  const fallback='Converse com um especialista VendaMais';
+  try {
+    const result=await edge('text-generate',{provider:'openai',model:'gpt-6.2-sol',json:true,max_tokens:1200,purpose:'radar.complements',system:'Editor comercial VendaMais. Retorne exatamente um objeto JSON {"cta":"texto do botão com até 65 caracteres"}. CTA específico ao artigo, dirigido a decisores. Não invente fatos ou links.',prompt:JSON.stringify({article:String(source).slice(0,22000)})});
+    const data=JSON.parse(String(result.text||'').trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/g,''));
+    const cta=typeof data.cta==='string'?data.cta.trim():'';
+    if(!cta||cta.length>100||/[\r\n<>\[\]]/.test(cta))return {cta:fallback,fallback:true};
+    return {cta,fallback:false};
+  } catch(error) { return {cta:fallback,fallback:true}; }
 }
