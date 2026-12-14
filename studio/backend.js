@@ -1,7 +1,7 @@
 import { db } from '../engine/store.js?vm202611011656';
 import * as auth from '../engine/supabase.js?vm-email-access-v1';
 import { ANGLES, LANGS, isManaged, plainCaption, storagePath } from './domain.js';
-import { generateEditorialPosts, hasEditorialReview, validateVisualReview } from './post-editorial.js?radar-social-20261214-3';
+import { generateEditorialPosts, hasEditorialReview, validateVisualReview, reviseVisualDirection } from './post-editorial.js?radar-social-20261214-4';
 export { hasEditorialReview };
 
 export { auth, db };
@@ -122,10 +122,10 @@ async function approvedVisualReferences(post) {
   if(!refs.length)throw new Error('Não foi possível recuperar referências visuais aprovadas desta frente.');
   return refs;
 }
-async function createBase(post, correction = '') {
+async function createBase(post, scene = post.content_json.radar_scene) {
   const references=await approvedVisualReferences(post);
   const result = await edge('image-generate', {
-    provider: 'openai', mode: 'premium', references, prompt: post.content_json.radar_scene + '\nEditorial message: ' + post.content_json.headline + ' / ' + (post.content_json.subtitle || '') + (correction ? '\nPrevious rendering failed this visual review; correct: ' + correction : '') +
+    provider: 'openai', mode: 'premium', references, prompt: scene + '\nEditorial message: ' + post.content_json.headline + ' / ' + (post.content_json.subtitle || '') +
       '\nVertical 4:5 editorial campaign photograph. Make the visual metaphor immediately readable on a phone, with one clear focal point. Keep the subject clear of the headline area in the upper left and the brand footer. No text, logos or lettering. Use the attached approved VendaMais artwork solely as a reference for visual sophistication, palette, lighting, contrast and composition; do not reproduce its subject, lettering, logo or layout verbatim. Create a distinct conceptual advertising image, not a generic office photograph.',
     size: '1080x1350'
   });
@@ -191,19 +191,25 @@ export async function completeArtwork(edition, post, lang, message = () => {}, p
   if (lang === 'pt') {
     if (!hasEditorialReview(post.content_json)) throw new Error('Esta peça é de uma versão editorial anterior. Recrie com IA antes de gerar a imagem.');
     const {headline,subtitle='',caption}=post.content_json;
-    let correction='';
+    let scene=post.content_json.radar_scene, correction='';
+    const rejections=[];
     for(let attempt=0;attempt<2;attempt++){
       progress(attempt?'Corrigindo a imagem após revisão visual…':'Gerando a arte a partir do texto revisado…');
-      const base = await createBase(post, correction);
+      const base = await createBase(post, scene);
       const file = await brandedImage(base.blob,headline,post.angle+'_PT',subtitle);
       progress('Controle de qualidade: conferindo a imagem pronta…');
       const audit=await reviewArtwork(post,lang,file,headline,subtitle,caption?.body||'');
       if(audit.passed){
         await call('/storage/v1/object/images/'+base.path,{method:'POST',file:base.blob});
-        await saveArt(edition,post,lang,file,base.path,audit);
+        await saveArt(edition,post,lang,file,base.path,{...audit,scene,attempts:attempt+1,previous_rejections:rejections});
         return;
       }
       correction=audit.issues || 'Torne a ligação com a mensagem comercial mais direta e a leitura mais clara.';
+      rejections.push({scene,issues:correction,observed:audit.observed});
+      if(attempt===0){
+        progress('Direção de arte: criando uma nova composição para corrigir a reprovação…');
+        scene=await reviseVisualDirection({post,previousScene:scene,audit,call:data=>edge('text-generate',data)});
+      }
     }
     throw new Error('A revisão visual reprovou a arte após duas tentativas: '+correction.slice(0,170));
   }

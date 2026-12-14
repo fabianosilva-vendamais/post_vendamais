@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateEditorialPosts,validatePlan,validateCopy,validateAudit,validateVisualReview,hasEditorialReview,CHECKS,VISUAL_CHECKS} from '../studio/post-editorial.js';
+import {generateEditorialPosts,validatePlan,validateCopy,validateAudit,validateVisualReview,hasEditorialReview,reviseVisualDirection,CHECKS,VISUAL_CHECKS} from '../studio/post-editorial.js';
 const angles=['consulting','training','business'];
 const newsletter={headline:'Como vender mais e com mais margem em 2027?',article:'Revise os clientes conquistados em 2026. Compare margem e frequência de compra. Antes de buscar mais volume, decida se é preciso mudar o preço. Uma prioridade precisa de gente, tempo e orçamento.'};
 const anchors=['Revise os clientes conquistados em 2026.','Antes de buscar mais volume, decida se é preciso mudar o preço.','Uma prioridade precisa de gente, tempo e orçamento.'];
@@ -46,4 +46,15 @@ test('visual audit fail-closed: incomplete or negative review cannot save as pas
   v.checks.conexao=false;assert.equal(validateVisualReview(v).passed,false);
   delete v.checks.marca;assert.equal(validateVisualReview(v),null);
   assert.equal(hasEditorialReview({}),false);
+});
+
+test('visual rebrief uses actual review and changes only the scene',async()=>{
+  const content_json={headline:'Como negociar sem depender de descontos?',subtitle:'',caption:{body:'A legenda permanece intacta.'}};
+  const before=JSON.stringify(content_json);
+  const old='Uma fotografia de uma caixa vazia em um tabuleiro azul.';
+  const next='Dois profissionais discutem uma proposta em uma reunião comercial com contato visual.';
+  let seen;
+  const actual=await reviseVisualDirection({post:{angle:'training',content_json},previousScene:old,audit:{observed:'Caixa vazia',issues:'Metáfora ambígua'},call:async req=>{seen=JSON.parse(req.prompt);return reply({scene:next});}});
+  assert.equal(actual,next);assert.equal(seen.context.visual_feedback,'Metáfora ambígua');assert.equal(JSON.stringify(content_json),before);
+  await assert.rejects(reviseVisualDirection({post:{angle:'training',content_json},previousScene:old,audit:{observed:'Caixa',issues:'Ambígua'},call:async()=>reply({scene:old})}),/alternativa visual/);
 });

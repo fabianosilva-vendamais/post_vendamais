@@ -1,4 +1,4 @@
-import * as api from './backend.js?radar-social-20261214-3';
+import * as api from './backend.js?radar-social-20261214-4';
 import { approvedHtmlForBitrix, bitrixCheckpoint, BITRIX_SEGMENTS } from './bitrix.js';
 import { renderEmail, renderPlainText } from '../engine/newsletter-render.js';
 import { ANGLES, LANGS, approvedPost, captionFor, dateLabel, dayInBrazil, isManaged, nextWednesday,
