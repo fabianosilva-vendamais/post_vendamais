@@ -126,7 +126,7 @@ function newsletterPanel(newsletter) {
     <div class="preview-controls"><p><strong>Assunto</strong> ${esc(subject)}</p><div class="switch" aria-label="Tamanho da prévia">${toggles}</div></div>
     <div class="preview ${state.device}"><iframe title="Prévia da newsletter" sandbox referrerpolicy="no-referrer"></iframe></div>
     <footer class="foot"><div class="actions">${editable ?
-      button(editing ? 'edit-newsletter' : 'approve-newsletter', editing ? 'Salvar versão revisada' : 'Aprovar newsletter', 'primary', !!state.pending) +
+      button(editing ? 'edit-newsletter' : 'approve-newsletter', editing ? 'Gerar revisão com a IA' : 'Aprovar newsletter', 'primary', !!state.pending) +
       (!editing ? button('request-newsletter', 'Solicitar ajustes', '', !!state.pending) : '') :
       newsletter.is_approved ? button('view-posts', 'Ver posts') + button('open-bitrix-source', 'Abrir código HTML para copiar', 'primary') + button('copy-bitrix', 'Copiar código') + button('download-bitrix', 'Baixar arquivo HTML') : ''}</div>
     <p>${newsletter.is_approved ? 'Para o Bitrix24, use Abrir código HTML para copiar. A nova aba mostra o código em texto puro: Ctrl+A, Ctrl+C. Cole no código-fonte do MODELO HTML PERSONALIZADO, nunca em um bloco de texto. Envie um teste e só programe após receber a newsletter diagramada.' : editable ? 'A publicação será aprovada na última etapa.' : 'Edição do histórico.'}</p></footer></section>`;
@@ -309,8 +309,23 @@ function editorialDialog() {
   }
   buttons[0].onclick=()=>ask(false);buttons[1].onclick=()=>ask(true);sync();
 }
+function reviseNewsletterDialog(current) {
+  const edition=state.detail.edition;
+  modal('Revisar newsletter com a IA',
+    '<label class="field">Orientações<textarea name="note" rows="7" required>'+esc(current.meta.radar_note)+'</textarea></label>'+
+    '<p class="muted">A versão atual será preservada até a geração e validação do novo texto.</p>',
+    'Gerar nova versão',async form=>{
+      const result=await api.editorialConversation({brief:'Revisão editorial da newsletter existente. Preserve os fatos, a estrutura e o CTA, salvo instrução expressa.',history:[],draft:current.meta.radar_source,instruction:String(form.get('note')),generate:true});
+      const source=result.draft.trim(),content=parseNewsletter(source);
+      const id=await api.change('import',null,{number:String(edition.brief.number),date:edition.edition_date,source,content,expected_version:current.id});
+      await loadList(id);announce('Nova versão gerada. Confira a prévia antes de aprovar.');
+    });
+}
 function newsletterDialog(existing) {
   if (!existing) return editorialDialog();
+  const selected = selectedNewsletter(state.detail.newsletters);
+  if (selected?.meta?.radar_note) return reviseNewsletterDialog(selected);
+
   const current = existing ? selectedNewsletter(state.detail.newsletters) : null;
   const nextNumber = Math.max(0, ...state.editions.map(e => Number(e.number) || 0)) + 1;
   modal(existing ? 'Versão revisada' : 'Nova newsletter',
