@@ -127,7 +127,7 @@ function newsletterPanel(newsletter) {
     <div class="preview ${state.device}"><iframe title="Prévia da newsletter" sandbox referrerpolicy="no-referrer"></iframe></div>
     <footer class="foot"><div class="actions">${editable ?
       button(editing ? 'edit-newsletter' : 'approve-newsletter', editing ? 'Gerar revisão com a IA' : 'Aprovar newsletter', 'primary', !!state.pending) +
-      (!editing ? button('request-newsletter', 'Solicitar ajustes', '', !!state.pending) : '') :
+      (!editing ? button('request-newsletter', 'Solicitar ajustes', '', !!state.pending) + button('newsletter-complements', 'Complementos da newsletter', '', !!state.pending) : '') :
       newsletter.is_approved ? button('view-posts', 'Ver posts') + button('open-bitrix-source', 'Abrir código HTML para copiar', 'primary') + button('copy-bitrix', 'Copiar código') + button('download-bitrix', 'Baixar arquivo HTML') : ''}</div>
     <p>${newsletter.is_approved ? 'Para o Bitrix24, use Abrir código HTML para copiar. A nova aba mostra o código em texto puro: Ctrl+A, Ctrl+C. Cole no código-fonte do MODELO HTML PERSONALIZADO, nunca em um bloco de texto. Envie um teste e só programe após receber a newsletter diagramada.' : editable ? 'A publicação será aprovada na última etapa.' : 'Edição do histórico.'}</p></footer></section>`;
 }
@@ -309,6 +309,34 @@ function editorialDialog() {
   }
   buttons[0].onclick=()=>ask(false);buttons[1].onclick=()=>ask(true);sync();
 }
+function complementsDialog(current) {
+  const edition=state.detail.edition;
+  const source=String(current.meta?.radar_source||'');
+  if(!source.trim()) throw new Error('Texto original indisponível. Nenhuma alteração realizada.');
+  modal('Complementos da newsletter',
+    '<p class="muted">O artigo será preservado integralmente. Preencha somente os complementos desta edição.</p>'+
+    field('cta','Texto do botão','Converse com um especialista VendaMais')+
+    '<label class="field">Podcast — título (opcional)<input name="podtitle"></label>'+
+    '<label class="field">Descrição do episódio<textarea name="poddesc" rows="3"></textarea></label>'+
+    '<label class="field">Link YouTube<input name="youtube" type="url"></label>'+
+    '<label class="field">Link Spotify<input name="spotify" type="url"></label>'+
+    '<label class="field">Eventos e novidades (opcional, com links em Markdown)<textarea name="events" rows="4"></textarea></label>',
+    'Salvar complementos',async form=>{
+      const val=k=>String(form.get(k)||'').trim();
+      const label=val('cta').replace(/[\\[\\]\\r\\n]/g,'');
+      let extra='\n\n## Converse com a VendaMais\n\n['+label+'](https://vendamais.com.br/contato/)';
+      const title=val('podtitle'),yt=val('youtube'),sp=val('spotify');
+      if(title||yt||sp||val('poddesc')){
+        if(!title||(!yt&&!sp))throw new Error('Informe o título e pelo menos um link do episódio.');
+        for(const [url,hosts] of [[yt,['youtube.com','www.youtube.com','youtu.be']],[sp,['open.spotify.com']]])if(url){const u=new URL(url);if(u.protocol!=='https:'||!hosts.includes(u.hostname))throw new Error('Confira os links oficiais do podcast.');}
+        extra+='\n\n## Podcast VendaMais\n\n**'+title+'**\n\n'+val('poddesc')+'\n\n'+(yt?'[Assistir no YouTube]('+yt+')\n\n':'')+(sp?'[Ouvir no Spotify]('+sp+')':'');
+      }
+      if(val('events'))extra+='\n\n## Eventos e novidades\n\n'+val('events');
+      const revised=source+extra,content=parseNewsletter(revised);
+      const id=await api.change('import',null,{number:String(edition.brief.number),date:edition.edition_date,source:revised,content,expected_version:current.id});
+      await loadList(id);announce('Complementos salvos. Artigo original preservado.');
+    });
+}
 function reviseNewsletterDialog(current) {
   const edition=state.detail.edition;
   modal('Revisar newsletter com a IA',
@@ -453,6 +481,7 @@ async function onAction(action) {
     return;
   }
   if (action === 'view-posts') { state.step = 'posts'; render(); return; }
+  if (action === 'newsletter-complements') return complementsDialog(newsletter);
   if (action === 'approve-newsletter') {
     await run('Salvando a aprovação da newsletter…', async () => {
       await api.change('approve_newsletter', edition.id, { version_id: newsletter.id, ...newsletterOutput(newsletter) });
