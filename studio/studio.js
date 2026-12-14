@@ -154,7 +154,7 @@ function postsPanel(newsletter) {
     const locked = approvedPost(post) || !isManaged(state.detail.edition);
     const canSpanish = !!post.meta?.radar_pt_approved || locked;
     const canReview = api.artworkReady(post, lang) && !!captionFor(post, lang) && !post.meta?.radar_changes;
-    const disabled = !!state.pending;
+    const disabled = !!(state.pending || state.jobs);
     const copy = captionFor(post, lang);
     const switcher = Object.entries(LANGS).map(([id, label]) => `<button type="button" data-lang="${id}" aria-pressed="${lang === id}" ${id === 'es' && !canSpanish ? 'disabled' : ''}>${label}</button>`).join('');
     const approval = lang === 'pt' && post.meta?.radar_pt_approved ?
@@ -166,7 +166,7 @@ function postsPanel(newsletter) {
       <div class="caption"><h3>Legenda ${lang === 'pt' ? 'em português' : 'em espanhol'}</h3><p>${esc(copy || 'A legenda ainda está em preparação.')}</p>
       <div class="actions">${locked ? '' : button('edit-caption', 'Editar legenda', '', disabled) + button('replace-art', post.meta?.final_artworks?.[lang] ? 'Substituir imagem' : 'Enviar imagem', '', disabled)}</div></div></div>
       <div class="actions">${locked ? badge(postStatus(post), approvedPost(post) ? 'good' : '') : approval +
-        button('request-post', 'Solicitar ajustes', '', disabled) +
+        button('request-post', 'Solicitar ajustes', '', disabled) + (!post.meta?.radar_pt_approved && lang==='pt' ? button('regenerate-one','Recriar com IA','',disabled) + button('regenerate-all','Recriar os 3 posts','',disabled) : '') +
         (!canReview && !state.jobs && (lang === 'es' || post.content_json?.radar_scene) ?
           button('complete-art', lang === 'es' ? 'Preparar espanhol' : 'Preparar imagem', '', disabled) : '')}</div></div>`;
   }
@@ -388,14 +388,14 @@ async function run(label, handler) {
     } else render();
   }
 }
-async function backgroundPosts() {
+async function backgroundPosts(regenerate=false,instruction='',only='') {
   if (state.jobs) return;
   const { edition, newsletters, posts } = state.detail;
   const newsletter = selectedNewsletter(newsletters);
   state.jobs = 'Preparando as três peças em português…';
   render();
   try {
-    await api.preparePosts(edition, newsletter, posts);
+    await api.preparePosts(edition, newsletter, only ? posts.filter(p=>p.angle===only) : posts, regenerate, instruction);
     const refreshed = await api.editionDetails(edition.id);
     if (state.id === edition.id) { state.detail = refreshed; render(); }
     const incomplete = refreshed.posts.filter(post => !approvedPost(post) && post.content_json?.radar_scene && !post.meta?.final_artworks?.pt);
@@ -496,6 +496,9 @@ async function onAction(action) {
     });
   }
   if (action === 'prepare-posts') await backgroundPosts();
+  if (action === 'regenerate-one' || action === 'regenerate-all') {
+    modal('Recriar com IA','<p class="muted">A newsletter e os posts aprovados não serão alterados. A versão anterior do rascunho ficará registrada.</p><label class="field">Orientações para a IA<textarea name="note" rows="5">'+esc(post?.meta?.radar_note||'')+'</textarea></label>','Gerar novas peças',async form=>{await backgroundPosts(true,String(form.get('note')||''),action==='regenerate-one'?post.angle:'');});
+  }
   if (action === 'request-newsletter' || action === 'request-post') {
     modal('Solicitar ajustes', '<label class="field">O que precisa mudar?<textarea name="note" maxlength="2000" required></textarea></label>',
       'Registrar pedido', async form => {
