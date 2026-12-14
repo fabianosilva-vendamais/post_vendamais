@@ -86,9 +86,9 @@ export async function saveArt(edition, post, lang, file, basePath) {
     art: { image_id: id, name: file.name, width, height, mime: file.type, ...(basePath ? { base_path: basePath } : {}) } });
 }
 
-export async function preparePosts(edition, newsletter, posts) {
+export async function preparePosts(edition, newsletter, posts, regenerate = false, instruction = '') {
   if (!isManaged(edition) || !newsletter.is_approved) return;
-  const missing = ANGLES.filter(angle => !posts.some(post => post.angle === angle.id));
+  const missing = ANGLES.filter(angle => regenerate ? posts.some(post => post.angle === angle.id && !['approved','exported'].includes(post.status) && !post.meta?.radar_pt_approved) : !posts.some(post => post.angle === angle.id));
   if (!missing.length) return;
   const recent=await records('posts',{status:'in.(approved,exported)',select:'angle,content_json',order:'updated_at.desc',limit:'12'});
   const examples=recent.map(p=>({angle:p.angle,headline:p.content_json?.headline,caption:p.content_json?.caption?.body})); 
@@ -100,7 +100,7 @@ Escreva para quem decide sobre receita, margem e investimento comercial. Abra co
 Um único copy serve LinkedIn e Instagram. Varie as aberturas e os convites conforme o assunto. Cada peça precisa de uma ideia visual própria, compreensível no celular em dois ou três segundos. Pense no troféu sobre o dinheiro triturado: o objeto conta a história da meta batida à custa da margem. Crie outra imagem para a tensão desta peça. Descreva em scene o objeto, a ação e o enquadramento vertical, reservando espaço para a manchete curta. Deixe o texto e a marca para a composição final.
 Antes de retornar, releia cada peça. Se uma foto genérica de reunião servir igualmente bem, refaça a cena. Se a legenda ficar resolvida por uma tarefa de vendedor, ou se o CTA servir para qualquer consultoria, refaça o argumento. Evite repetir cenas, teses e títulos entre posts.
 Formato: {"posts":[{"angle":"consulting|training|business","headline":"até 44 caracteres","caption":"texto com parágrafos até 1900 caracteres","scene":"descrição objetiva da imagem"}]}.
-Diretrizes obrigatórias: linguagem comercial brasileira natural, frases curtas, clareza imediata, sem jargão operacional ou cenários raros. Consultoria: estratégia, diagnóstico, crescimento rentável. Treinamento: desenvolvimento de vendedores e líderes, habilidades comerciais e resultados. Negócio: reflexão executiva compartilhável, não repetir a tese de consultoria. Manchetes provocativas, concretas e autônomas. Use metáforas visuais ousadas e distintas, objetos expressivos, composição publicitária premium; não use mãos com documentos, reuniões genéricas, caixas ou agendas como solução padrão. CTA específico ao serviço, sem repetir fórmulas. Use exemplos aprovados como referência de tom, nunca copie: ${JSON.stringify(examples).slice(0,10000)}.\nPeças já existentes: ${posts.map(p => p.content_json?.headline).join(' | ')}.
+Diretrizes obrigatórias: linguagem comercial brasileira natural, frases curtas, clareza imediata, sem jargão operacional ou cenários raros. Consultoria: estratégia, diagnóstico, crescimento rentável. Treinamento: desenvolvimento de vendedores e líderes, habilidades comerciais e resultados. Negócio: reflexão executiva compartilhável, não repetir a tese de consultoria. Manchetes provocativas, concretas e autônomas. Use metáforas visuais ousadas e distintas, objetos expressivos, composição publicitária premium; não use mãos com documentos, reuniões genéricas, caixas ou agendas como solução padrão. CTA específico ao serviço, sem repetir fórmulas. Use exemplos aprovados como referência de tom, nunca copie: ${JSON.stringify(examples).slice(0,10000)}.\nOrientação de revisão: ${instruction}.\nPeças já existentes: ${posts.map(p => p.content_json?.headline).join(' | ')}.
 Newsletter aprovada: ${JSON.stringify(newsletter.content_json).slice(0,18000)}`
   });
   const parsed = JSON.parse(String(result.text || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
@@ -112,7 +112,7 @@ Newsletter aprovada: ${JSON.stringify(newsletter.content_json).slice(0,18000)}`
       caption: { body: plainCaption(draft.caption), hashtags: [] }
     } };
   });
-  await change('prepare_posts', edition.id, { posts: drafts });
+  await change(regenerate?'regenerate_posts':'prepare_posts', edition.id, { posts: drafts.map(d=>regenerate?{...d,expected_at:posts.find(p=>p.angle===d.angle).updated_at}:d) });
 }
 async function createBase(post) {
   const result = await edge('image-generate', {
