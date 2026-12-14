@@ -90,6 +90,8 @@ export async function preparePosts(edition, newsletter, posts) {
   if (!isManaged(edition) || !newsletter.is_approved) return;
   const missing = ANGLES.filter(angle => !posts.some(post => post.angle === angle.id));
   if (!missing.length) return;
+  const recent=await records('posts',{status:'in.(approved,exported)',select:'angle,content_json',order:'updated_at.desc',limit:'12'});
+  const examples=recent.map(p=>({angle:p.angle,headline:p.content_json?.headline,caption:p.content_json?.caption?.body})); 
   const result = await edge('text-generate', {
     provider: 'openai', model: 'gpt-6.2-sol', json: true, max_tokens: 4800, purpose: 'radar.draft_posts',
     system: 'Editor executivo do Radar VendaMais. Responda em JSON. Use somente os fatos da newsletter. Grade editorial clara, direta e comercial. Sem Markdown.',
@@ -98,7 +100,7 @@ Escreva para quem decide sobre receita, margem e investimento comercial. Abra co
 Um único copy serve LinkedIn e Instagram. Varie as aberturas e os convites conforme o assunto. Cada peça precisa de uma ideia visual própria, compreensível no celular em dois ou três segundos. Pense no troféu sobre o dinheiro triturado: o objeto conta a história da meta batida à custa da margem. Crie outra imagem para a tensão desta peça. Descreva em scene o objeto, a ação e o enquadramento vertical, reservando espaço para a manchete curta. Deixe o texto e a marca para a composição final.
 Antes de retornar, releia cada peça. Se uma foto genérica de reunião servir igualmente bem, refaça a cena. Se a legenda ficar resolvida por uma tarefa de vendedor, ou se o CTA servir para qualquer consultoria, refaça o argumento. Evite repetir cenas, teses e títulos entre posts.
 Formato: {"posts":[{"angle":"consulting|training|business","headline":"até 44 caracteres","caption":"texto com parágrafos até 1900 caracteres","scene":"descrição objetiva da imagem"}]}.
-Peças já existentes: ${posts.map(p => p.content_json?.headline).join(' | ')}.
+Diretrizes obrigatórias: linguagem comercial brasileira natural, frases curtas, clareza imediata, sem jargão operacional ou cenários raros. Consultoria: estratégia, diagnóstico, crescimento rentável. Treinamento: desenvolvimento de vendedores e líderes, habilidades comerciais e resultados. Negócio: reflexão executiva compartilhável, não repetir a tese de consultoria. Manchetes provocativas, concretas e autônomas. Use metáforas visuais ousadas e distintas, objetos expressivos, composição publicitária premium; não use mãos com documentos, reuniões genéricas, caixas ou agendas como solução padrão. CTA específico ao serviço, sem repetir fórmulas. Use exemplos aprovados como referência de tom, nunca copie: ${JSON.stringify(examples).slice(0,10000)}.\nPeças já existentes: ${posts.map(p => p.content_json?.headline).join(' | ')}.
 Newsletter aprovada: ${JSON.stringify(newsletter.content_json).slice(0,18000)}`
   });
   const parsed = JSON.parse(String(result.text || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
@@ -152,7 +154,8 @@ async function brandedImage(background, headline, name) {
   lines.forEach((line, i) => ctx.fillText(line, 78, 220 + i * 91, 915));
   ctx.fillStyle = 'rgba(15,30,46,.90)';
   ctx.fillRect(0, 1200, 1080, 150);
-  ctx.drawImage(logo, 76, 1245, 225, 225 * logo.height / logo.width);
+  const logoWidth=340,logoHeight=logoWidth*logo.height/logo.width;
+  ctx.drawImage(logo, 76, 1200+(150-logoHeight)/2, logoWidth, logoHeight);
   image.close();
   logo.close();
   const result = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .93));
