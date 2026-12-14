@@ -114,10 +114,22 @@ Newsletter aprovada: ${JSON.stringify(newsletter.content_json).slice(0,18000)}`
   });
   await change(regenerate?'regenerate_posts':'prepare_posts', edition.id, { posts: drafts.map(d=>regenerate?{...d,expected_at:posts.find(p=>p.angle===d.angle).updated_at}:d) });
 }
+async function approvedVisualReferences(post) {
+  const recent=await records('posts',{status:'in.(approved,exported)',angle:'eq.'+post.angle,select:'id,meta',order:'updated_at.desc',limit:'6'});
+  const refs=[];
+  for(const item of recent){
+    if(refs.length>=2)break;
+    if(!item.meta?.final_artworks?.pt?.image_id)continue;
+    try {const url=await imageUrl(item,'pt');if(url)refs.push(url);}catch{}
+  }
+  if(!refs.length)throw new Error('Não foi possível recuperar referências visuais aprovadas desta frente.');
+  return refs;
+}
 async function createBase(post) {
+  const references=await approvedVisualReferences(post);
   const result = await edge('image-generate', {
-    provider: 'openai', mode: 'premium', prompt: post.content_json.radar_scene +
-      '\nVertical 4:5 editorial campaign photograph. Make the visual metaphor immediately readable on a phone, with one clear focal point. Keep the subject clear of the headline area in the upper left and the brand footer. No text, logos or lettering.',
+    provider: 'gemini', mode: 'premium', references, prompt: post.content_json.radar_scene +
+      '\nVertical 4:5 editorial campaign photograph. Make the visual metaphor immediately readable on a phone, with one clear focal point. Keep the subject clear of the headline area in the upper left and the brand footer. No text, logos or lettering. Use the attached approved VendaMais artwork solely as a reference for visual sophistication, palette, lighting, contrast and composition; do not reproduce its subject, lettering, logo or layout verbatim. Create a distinct conceptual advertising image, not a generic office photograph.',
     size: '1080x1350'
   });
   const blob = await fetch(result.dataUrl).then(r => r.blob());
