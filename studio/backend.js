@@ -214,3 +214,10 @@ export async function suggestComplements(source) {
     return {cta,fallback:false};
   } catch(error) { return {cta:fallback,fallback:true}; }
 }
+
+export async function completeEditorialExtras(source,date) {
+  const [cta,official]=await Promise.all([suggestComplements(source),edge('radar-complements-source',{}).catch(()=>({podcast:null,warning:'Fonte oficial indisponível.'}))]);
+  const p=official.podcast;
+  const events=date==='2026-12-16'?'**Recesso de fim de ano VendaMais**\n\nEstaremos em recesso a partir das 17h30 do dia 18 de dezembro, retornando às atividades no dia 5 de janeiro de 2027, às 8h30. Desejamos a todos um excelente fim de ano!':'';
+  return {...cta,podcast:p?{...p,description:'Confira a conversa do Podcast VendaMais sobre '+p.title.replace(/\s*\|.*$/,'')+'.'}:null,events,warning:official.warning||'',eventsVerified:!!events};
+}
