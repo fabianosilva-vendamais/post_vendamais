@@ -128,7 +128,7 @@ async function approvedVisualReferences(post) {
 async function createBase(post) {
   const references=await approvedVisualReferences(post);
   const result = await edge('image-generate', {
-    provider: 'gemini', mode: 'premium', references, prompt: post.content_json.radar_scene +
+    provider: 'openai', mode: 'premium', references, prompt: post.content_json.radar_scene +
       '\nVertical 4:5 editorial campaign photograph. Make the visual metaphor immediately readable on a phone, with one clear focal point. Keep the subject clear of the headline area in the upper left and the brand footer. No text, logos or lettering. Use the attached approved VendaMais artwork solely as a reference for visual sophistication, palette, lighting, contrast and composition; do not reproduce its subject, lettering, logo or layout verbatim. Create a distinct conceptual advertising image, not a generic office photograph.',
     size: '1080x1350'
   });
