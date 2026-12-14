@@ -162,11 +162,11 @@ function postsPanel(newsletter) {
       button(lang === 'pt' ? 'approve-pt' : 'approve-post', lang === 'pt' ? 'Aprovar português' : 'Aprovar post', 'primary', disabled || !canReview);
     review = `<div class="post-review"><div class="switch" aria-label="Idioma">${switcher}</div>
       ${post.meta?.radar_note ? message(post.meta.radar_note) : ''}
-      <div class="post-content"><div class="art" id="art"><span>${post.meta?.final_artworks?.[lang] ? 'Carregando a arte…' : 'Arte em preparação'}</span></div>
+      <div class="post-content"><div class="art" id="art"><span>${post.meta?.final_artworks?.[lang] ? 'Carregando a arte…' : state.jobs || state.pending ? 'Arte em preparação…' : 'Arte não gerada. Clique em Preparar imagem para tentar novamente.'}</span></div>
       <div class="caption"><h3>Legenda ${lang === 'pt' ? 'em português' : 'em espanhol'}</h3><p>${esc(copy || 'A legenda ainda está em preparação.')}</p>
       <div class="actions">${locked ? '' : button('edit-caption', 'Editar legenda', '', disabled) + button('replace-art', post.meta?.final_artworks?.[lang] ? 'Substituir imagem' : 'Enviar imagem', '', disabled)}</div></div></div>
       <div class="actions">${locked ? badge(postStatus(post), approvedPost(post) ? 'good' : '') : approval +
-        button('request-post', 'Solicitar ajustes', '', disabled) + (!post.meta?.radar_pt_approved && lang==='pt' ? button('regenerate-one','Recriar com IA','',disabled) + button('regenerate-all','Recriar os 3 posts','',disabled) : '') +
+        button('request-post', 'Solicitar ajustes', '', disabled) + (!post.meta?.radar_pt_approved && lang==='pt' ? button('regenerate-one','Recriar com IA','',disabled) + button('regenerate-all','Recriar os 3 posts','',disabled) + button('retry-artworks','Preparar imagens pendentes','',disabled) : '') +
         (!canReview && !state.jobs && (lang === 'es' || post.content_json?.radar_scene) ?
           button('complete-art', lang === 'es' ? 'Preparar espanhol' : 'Preparar imagem', '', disabled) : '')}</div></div>`;
   }
@@ -495,7 +495,7 @@ async function onAction(action) {
       void backgroundPosts();
     });
   }
-  if (action === 'prepare-posts') await backgroundPosts();
+  if (action === 'prepare-posts' || action === 'retry-artworks') await backgroundPosts();
   if (action === 'regenerate-one' || action === 'regenerate-all') {
     modal('Recriar com IA','<p class="muted">A newsletter e os posts aprovados não serão alterados. A versão anterior do rascunho ficará registrada.</p><label class="field">Orientações para a IA<textarea name="note" rows="5">'+esc(post?.meta?.radar_note||'')+'</textarea></label>','Gerar novas peças',async form=>{await backgroundPosts(true,String(form.get('note')||''),action==='regenerate-one'?post.angle:'');});
   }
