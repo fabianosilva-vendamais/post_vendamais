@@ -1,4 +1,4 @@
-import * as api from './backend.js';
+import * as api from './backend.js?radar-social-20261214-2';
 import { approvedHtmlForBitrix, bitrixCheckpoint, BITRIX_SEGMENTS } from './bitrix.js';
 import { renderEmail, renderPlainText } from '../engine/newsletter-render.js';
 import { ANGLES, LANGS, approvedPost, captionFor, dateLabel, dayInBrazil, isManaged, nextWednesday,
@@ -137,7 +137,7 @@ function postStatus(post) {
   if (post?.meta?.radar_note) return 'Ajustes solicitados';
   if (post?.meta?.radar_pt_approved) return 'Revisar espanhol';
   if (post?.meta?.final_artworks?.pt) return 'Revisar português';
-  return 'Em preparação';
+  return state.jobs ? 'Em preparação' : post ? 'Arte pendente' : 'Aguardando preparação';
 }
 function postsPanel(newsletter) {
   if (!newsletter?.is_approved) return `<section class="panel panel-body"><h2>Posts da edição</h2><p class="muted">Aprove a newsletter para preparar os três posts.</p></section>`;
@@ -392,18 +392,31 @@ async function backgroundPosts(regenerate=false,instruction='',only='') {
   if (state.jobs) return;
   const { edition, newsletters, posts } = state.detail;
   const newsletter = selectedNewsletter(newsletters);
-  state.jobs = 'Preparando as três peças em português…';
-  render();
+  const progress = label => { state.jobs = label; if(state.id===edition.id)render(); };
+  progress('Preparando o conteúdo editorial em português…');
+  const failures=[];
   try {
-    await api.preparePosts(edition, newsletter, only ? posts.filter(p=>p.angle===only) : posts, regenerate, instruction);
-    const refreshed = await api.editionDetails(edition.id);
+    await api.preparePosts(edition, newsletter, posts, regenerate, instruction, progress, only);
+    let refreshed = await api.editionDetails(edition.id);
+    // A resumed job must also upgrade pending drafts from the old workflow.
+    if(!regenerate){
+      const legacy=refreshed.posts.filter(p=>!approvedPost(p)&&!p.meta?.radar_pt_approved&&!p.meta?.final_artworks?.pt&&!api.hasEditorialReview(p.content_json)&&(!only||p.angle===only));
+      for(const post of legacy) {
+        await api.preparePosts(edition,newsletter,refreshed.posts,true,post.meta?.radar_note||'',progress,post.angle);
+        refreshed=await api.editionDetails(edition.id);
+      }
+    }
     if (state.id === edition.id) { state.detail = refreshed; render(); }
-    const incomplete = refreshed.posts.filter(post => !approvedPost(post) && post.content_json?.radar_scene && !post.meta?.final_artworks?.pt);
+    const incomplete = refreshed.posts.filter(post => !approvedPost(post) && !post.meta?.radar_pt_approved && (!only||post.angle===only) && api.hasEditorialReview(post.content_json) && !post.meta?.final_artworks?.pt);
     for (const post of incomplete) {
-      await api.completeArtwork(edition, post, 'pt', announce);
+      const name=ANGLES.find(a=>a.id===post.angle)?.label||post.angle;
+      try {
+        await api.completeArtwork(edition,post,'pt',announce,label=>progress(name+': '+label));
+      } catch(error) { failures.push(name+': '+error.message); }
       if (state.id === edition.id) await openEdition(edition.id, true);
     }
-    announce('Peças em português prontas para sua revisão.');
+    if(failures.length)announce('Não foi possível concluir todas as artes. '+failures.join(' | '),true);
+    else announce('Peças em português prontas para sua revisão.');
   } catch (error) { announce(error.message, true); }
   finally { state.jobs = ''; render(); }
 }
@@ -497,15 +510,18 @@ async function onAction(action) {
   }
   if (action === 'prepare-posts' || action === 'retry-artworks') await backgroundPosts();
   if (action === 'regenerate-one' || action === 'regenerate-all') {
-    modal('Recriar com IA','<p class="muted">A newsletter e os posts aprovados não serão alterados. A versão anterior do rascunho ficará registrada.</p><label class="field">Orientações para a IA<textarea name="note" rows="5">'+esc(post?.meta?.radar_note||'')+'</textarea></label>','Gerar novas peças',async form=>{await backgroundPosts(true,String(form.get('note')||''),action==='regenerate-one'?post.angle:'');});
+    modal('Recriar com IA','<p class="muted">A newsletter e os posts aprovados não serão alterados. A versão anterior do rascunho ficará registrada.</p><label class="field">Orientações para a IA<textarea name="note" rows="5">'+esc(post?.meta?.radar_note||'')+'</textarea></label>','Gerar novas peças',async form=>{dialog.close();await backgroundPosts(true,String(form.get('note')||''),action==='regenerate-one'?post.angle:'');});
   }
   if (action === 'request-newsletter' || action === 'request-post') {
     modal('Solicitar ajustes', '<label class="field">O que precisa mudar?<textarea name="note" maxlength="2000" required></textarea></label>',
-      'Registrar pedido', async form => {
+      (action==='request-post' && state.lang==='pt' && !post?.meta?.radar_pt_approved ? 'Recriar peça com IA' : 'Registrar pedido'), async form => {
         const subject = action === 'request-newsletter' ? { version_id: newsletter.id } : postInput(post);
         await api.change(action.replace('-', '_'), edition.id, { ...subject, note: form.get('note') });
         await openEdition(edition.id, true);
-        announce('Pedido de ajuste registrado.');
+        if(action==='request-post' && state.lang==='pt' && !post?.meta?.radar_pt_approved){
+          dialog.close();
+          await backgroundPosts(true,String(form.get('note')||''),post.angle);
+        } else announce('Pedido de ajuste registrado.');
       });
   }
   if (action === 'edit-caption') {
@@ -535,7 +551,7 @@ async function onAction(action) {
       if (updated?.id === post.id && !updated.content_es?.caption) {
         state.pending = 'Preparando a versão em espanhol…';
         render();
-        await api.completeArtwork(edition, updated, 'es', announce);
+        await api.completeArtwork(edition, updated, 'es', announce,label=>{state.pending=label;render();});
       }
     });
   }
@@ -550,8 +566,9 @@ async function onAction(action) {
   }
   if (action === 'complete-art') {
     const lang = state.lang;
+    if(lang==='pt' && !api.hasEditorialReview(post.content_json))return backgroundPosts(true,post.meta?.radar_note||'',post.angle);
     await run(lang === 'pt' ? 'Preparando a imagem…' : 'Preparando a versão em espanhol…',
-      () => api.completeArtwork(edition, post, lang, announce));
+      () => api.completeArtwork(edition, post, lang, announce,label=>{state.pending=label;render();}));
   }
   if (action === 'check-schedule') {
     await run('Conferindo WordPress, Locaweb e Metricool…', async () => {
@@ -628,3 +645,4 @@ try {
 } catch (error) {
   app.innerHTML = '<div class="panel panel-body">' + message(error.message, true) + '<a class="button" href="">Tentar novamente</a></div>';
 } finally { app.setAttribute('aria-busy', 'false'); }
+
