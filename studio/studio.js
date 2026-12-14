@@ -315,6 +315,7 @@ function complementsDialog(current) {
   if(!source.trim()) throw new Error('Texto original indisponível. Nenhuma alteração realizada.');
   modal('Complementos da newsletter',
     '<p class="muted">O artigo será preservado integralmente. Preencha somente os complementos desta edição.</p>'+
+    '<div class="actions"><button type="button" class="button" id="suggest-complements">Sugerir complementos com a IA</button></div><p class="muted" id="complement-status" aria-live="polite">A IA sugere o CTA. Podcast e eventos exigem fontes confirmadas.</p>'+
     field('cta','Texto do botão','Converse com um especialista VendaMais')+
     '<label class="field">Podcast — título (opcional)<input name="podtitle"></label>'+
     '<label class="field">Descrição do episódio<textarea name="poddesc" rows="3"></textarea></label>'+
@@ -336,6 +337,8 @@ function complementsDialog(current) {
       const id=await api.change('import',null,{number:String(edition.brief.number),date:edition.edition_date,source:revised,content,expected_version:current.id});
       await loadList(id);announce('Complementos salvos. Artigo original preservado.');
     });
+  const form=dialog.querySelector('form'), suggest=form.querySelector('#suggest-complements'), status=form.querySelector('#complement-status');
+  suggest.onclick=async()=>{suggest.disabled=true;const save=form.querySelector('[type=submit]');save.disabled=true;status.textContent='Analisando o artigo…';try{const result=await api.suggestComplements(source);form.elements.cta.value=result.cta;status.textContent='CTA sugerido. Podcast e eventos ainda precisam de fontes confirmadas.';}catch(error){status.textContent=error.message;}finally{suggest.disabled=false;save.disabled=false;}};
 }
 function reviseNewsletterDialog(current) {
   const edition=state.detail.edition;
