@@ -203,3 +203,10 @@ export async function editorialConversation({brief, history, draft, instruction,
   if(typeof parsed.reply!=='string'||!parsed.reply.trim()||(generate&&(typeof parsed.draft!=='string'||!parsed.draft.trim()))) throw new Error('A IA retornou uma resposta incompleta. Tente novamente.');
   return {reply:parsed.reply,draft:generate?parsed.draft:''};
 }
+
+export async function suggestComplements(source) {
+  const result=await edge('text-generate',{provider:'openai',model:'gpt-6.2-sol',json:true,max_tokens:400,purpose:'radar.complements',system:'Editor comercial VendaMais. Sugira apenas um CTA curto, claro, específico ao artigo, em português brasileiro, dirigido a decisores. Não invente episódios, eventos, links ou fatos. Retorne JSON com cta.',prompt:JSON.stringify({article:String(source).slice(0,22000)})});
+  const data=JSON.parse(String(result.text||'').trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/g,''));
+  if(typeof data.cta!=='string'||!data.cta.trim()||data.cta.length>100)throw new Error('Não foi possível obter uma sugestão válida.');
+  return {cta:data.cta.trim()};
+}
