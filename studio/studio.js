@@ -338,7 +338,7 @@ function complementsDialog(current) {
       await loadList(id);announce('Complementos salvos. Artigo original preservado.');
     });
   const form=dialog.querySelector('form'), suggest=form.querySelector('#suggest-complements'), status=form.querySelector('#complement-status');
-  suggest.onclick=async()=>{suggest.disabled=true;const save=form.querySelector('[type=submit]');save.disabled=true;status.textContent='Analisando o artigo…';try{const result=await api.suggestComplements(source);form.elements.cta.value=result.cta;status.textContent='CTA sugerido. Podcast e eventos ainda precisam de fontes confirmadas.';}catch(error){status.textContent=error.message;}finally{suggest.disabled=false;save.disabled=false;}};
+  suggest.onclick=async()=>{suggest.disabled=true;const save=form.querySelector('[type=submit]');save.disabled=true;status.textContent='Analisando o artigo…';try{const result=await api.suggestComplements(source);form.elements.cta.value=result.cta;status.textContent=result.fallback?'A IA não retornou uma sugestão válida. CTA padrão preenchido; você pode editá-lo.':'CTA sugerido. Podcast e eventos ainda precisam de fontes confirmadas.';}catch(error){status.textContent=error.message;}finally{suggest.disabled=false;save.disabled=false;}};
 }
 function reviseNewsletterDialog(current) {
   const edition=state.detail.edition;
