@@ -263,7 +263,54 @@ function modal(title, fields, submit, accept) {
   };
   dialog.showModal();
 }
+function editorialDialog() {
+  const nextNumber = Math.max(0, ...state.editions.map(e => Number(e.number) || 0)) + 1;
+  const history = [];
+  let draft = '';
+  modal('Nova newsletter',
+    field('number','Número da edição',nextNumber,'number','min="1"') +
+    field('date','Data da edição',nextWednesday(),'date') +
+    '<label class="field">Como começar<select name="mode"><option value="ai">Criar com a IA</option><option value="import">Importar texto pronto</option></select></label>' +
+    '<label class="field" id="editorial-label">Tema ou briefing<textarea name="brief" rows="6" required placeholder="Tema, título provisório e orientações"></textarea></label>' +
+    '<div id="editorial-chat"><div id="editorial-history" aria-live="polite"></div><label class="field">Sua orientação<textarea name="instruction" rows="3" placeholder="O que devemos discutir ou ajustar?"></textarea></label><div class="actions"><button type="button" class="button" id="editorial-discuss">Conversar com a IA</button><button type="button" class="button" id="editorial-generate">Gerar ou revisar texto</button></div><label class="field" id="editorial-draft" hidden>Texto gerado<textarea name="draft" rows="12"></textarea></label></div>',
+    'Salvar e conferir prévia', async form => {
+      const source=String(form.get(form.get('mode')==='import'?'brief':'draft')||'').trim();
+      if(!source) throw new Error('Gere ou importe o texto antes de salvar.');
+      const id=await api.change('import',null,{number:String(form.get('number')),date:String(form.get('date')),source,content:parseNewsletter(source)});
+      await loadList(id); announce('Newsletter salva e pronta para revisão.');
+    });
+  const form=dialog.querySelector('form'), mode=form.elements.mode, chat=form.querySelector('#editorial-chat');
+  const submit=form.querySelector('[type=submit]'), line=form.querySelector('[role=alert]');
+  const buttons=[form.querySelector('#editorial-discuss'),form.querySelector('#editorial-generate')];
+  let busy=false;
+  function sync(){
+    const ai=mode.value==='ai';
+    chat.hidden=!ai;
+    form.querySelector('#editorial-label').firstChild.textContent=ai?'Tema ou briefing':'Texto completo';
+    submit.disabled=busy||(ai&&!form.elements.draft.value.trim());
+    buttons.forEach(b=>b.disabled=busy);
+  }
+  mode.onchange=sync;
+  form.elements.draft.oninput=sync;
+  async function ask(generate){
+    if(busy)return;
+    const brief=form.elements.brief.value.trim(), instruction=form.elements.instruction.value.trim();
+    if(!brief){line.textContent='Informe o tema ou briefing.';line.hidden=false;return;}
+    busy=true;line.hidden=true;sync();mode.disabled=true;
+    try{
+      const result=await api.editorialConversation({brief,history,draft:form.elements.draft.value,instruction,generate});
+      history.push({user:instruction||(generate?'Gerar texto':'Discutir pauta'),assistant:result.reply});
+      const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent=result.reply;
+      form.querySelector('#editorial-history').append(p);
+      if(generate){draft=result.draft;form.elements.draft.value=draft;form.querySelector('#editorial-draft').hidden=false;}
+      form.elements.instruction.value='';
+    }catch(error){line.textContent=error.message;line.hidden=false;}
+    finally{busy=false;mode.disabled=false;sync();}
+  }
+  buttons[0].onclick=()=>ask(false);buttons[1].onclick=()=>ask(true);sync();
+}
 function newsletterDialog(existing) {
+  if (!existing) return editorialDialog();
   const current = existing ? selectedNewsletter(state.detail.newsletters) : null;
   const nextNumber = Math.max(0, ...state.editions.map(e => Number(e.number) || 0)) + 1;
   modal(existing ? 'Versão revisada' : 'Nova newsletter',
