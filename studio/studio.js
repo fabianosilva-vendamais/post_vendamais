@@ -338,7 +338,8 @@ function complementsDialog(current) {
       await loadList(id);announce('Complementos salvos. Artigo original preservado.');
     });
   const form=dialog.querySelector('form'), suggest=form.querySelector('#suggest-complements'), status=form.querySelector('#complement-status');
-  suggest.onclick=async()=>{suggest.disabled=true;const save=form.querySelector('[type=submit]');save.disabled=true;status.textContent='Analisando o artigo…';try{const result=await api.suggestComplements(source);form.elements.cta.value=result.cta;status.textContent=result.fallback?'A IA não retornou uma sugestão válida. CTA padrão preenchido; você pode editá-lo.':'CTA sugerido. Podcast e eventos ainda precisam de fontes confirmadas.';}catch(error){status.textContent=error.message;}finally{suggest.disabled=false;save.disabled=false;}};
+  suggest.onclick=async()=>{suggest.disabled=true;const save=form.querySelector('[type=submit]');save.disabled=true;status.textContent='Consultando fontes oficiais e analisando o artigo…';try{const result=await api.completeEditorialExtras(source,edition.edition_date);form.elements.cta.value=result.cta;if(result.podcast){form.elements.podtitle.value=result.podcast.title;form.elements.poddesc.value=result.podcast.description;form.elements.youtube.value=result.podcast.youtube;form.elements.spotify.value=result.podcast.spotify;}if(result.events)form.elements.events.value=result.events;status.textContent=(result.fallback?'CTA padrão. ':'CTA sugerido. ')+(result.podcast?'Podcast localizado no site oficial. ':result.warning+' ')+(result.eventsVerified?'Comunicado de recesso incluído.':'Eventos não verificados; nenhum evento inventado.');}catch(error){status.textContent=error.message;}finally{suggest.disabled=false;save.disabled=false;}};
+  suggest.click();
 }
 function reviseNewsletterDialog(current) {
   const edition=state.detail.edition;
