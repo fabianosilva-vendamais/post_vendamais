@@ -6,7 +6,7 @@ const newsletter={headline:'Como vender mais e com mais margem em 2027?',article
 const anchors=['Revise os clientes conquistados em 2026.','Antes de buscar mais volume, decida se é preciso mudar o preço.','Uma prioridade precisa de gente, tempo e orçamento.'];
 const headlines=['Sua empresa está prospectando os clientes certos?','Vender mais sem dar mais descontos','Quais são suas prioridades de vendas para 2027?'];
 const plans=angles.map((angle,i)=>({angle,idea:'Tese comercial '+i,source_excerpt:anchors[i],reader_problem:'Problema familiar para a liderança',takeaway:'Uma decisão prática e útil',next_step:'Converse sobre estratégia de vendas'}));
-const posts=angles.map((angle,i)=>({angle,headline:headlines[i],subtitle:'',caption:'Sua empresa precisa comparar o resultado das vendas com as condições de atendimento e decidir onde atuar. Converse com a VendaMais sobre os próximos passos: https://vendamais.com.br/contato/'}));
+const posts=angles.map((angle,i)=>({angle,headline:headlines[i],subtitle:'',caption:'Sua empresa precisa comparar o resultado das vendas com as condições de atendimento e decidir onde atuar. Converse com a VendaMais sobre os próximos passos: https://wa.me/5541992390796'}));
 const reviews=angles.map(angle=>({angle,checks:Object.fromEntries(CHECKS.map(k=>[k,true])),issues:''}));
 const directions=angles.map((angle,i)=>({angle,scene:'Cena publicitária distinta '+i+' com ação concreta em plano central, espaço livre acima e fundo com contraste.',visual_rationale:'Ilustra de maneira direta a decisão comercial.'}));
 const reply=v=>({text:JSON.stringify(v)});

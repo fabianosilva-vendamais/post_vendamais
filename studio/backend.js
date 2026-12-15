@@ -1,7 +1,7 @@
 import { db } from '../engine/store.js?vm202611011656';
 import * as auth from '../engine/supabase.js?vm-email-access-v1';
 import { ANGLES, LANGS, isManaged, plainCaption, storagePath } from './domain.js';
-import { generateEditorialPosts, hasEditorialReview, validateVisualReview, reviseVisualDirection } from './post-editorial.js?radar-social-20261214-4';
+import { generateEditorialPosts, hasEditorialReview, validateVisualReview, reviseVisualDirection, LAYOUTS, LAYOUT_BRIEFS } from './post-editorial.js?radar-social-20261214-5';
 export { hasEditorialReview };
 
 export { auth, db };
@@ -126,49 +126,69 @@ async function createBase(post, scene = post.content_json.radar_scene) {
   const references=await approvedVisualReferences(post);
   const result = await edge('image-generate', {
     provider: 'openai', mode: 'premium', references, prompt: scene + '\nEditorial message: ' + post.content_json.headline + ' / ' + (post.content_json.subtitle || '') +
-      '\nVertical 4:5 editorial campaign photograph. Make the visual metaphor immediately readable on a phone, with one clear focal point. Keep the subject clear of the headline area in the upper left and the brand footer. No text, logos or lettering. Use the attached approved VendaMais artwork solely as a reference for visual sophistication, palette, lighting, contrast and composition; do not reproduce its subject, lettering, logo or layout verbatim. Create a distinct conceptual advertising image, not a generic office photograph.',
+      '\nCreate a sophisticated vertical 4:5 advertising campaign, not a stock photograph. '+LAYOUT_BRIEFS[LAYOUTS[post.angle]||'top']+'. One oversized or visually unexpected hero object or directed action; dramatic light, visual tension, confident color contrast, tactile materials, compelling depth. Use the attached approved VendaMais artwork as the quality bar for creativity and finish; do not copy its subject, lettering, logo or composition. Avoid generic meetings, businesspeople posing, hands over documents, office desks and generic charts. The idea and headline must instantly decode each other. No text, logos or lettering.',
     size: '1080x1350'
   });
   const blob = await fetch(result.dataUrl).then(r => r.blob());
   const path = post.id + '/base_' + crypto.randomUUID() + (blob.type === 'image/jpeg' ? '.jpg' : '.png');
   return { path, blob };
 }
-async function brandedImage(background, headline, name, subtitle = '') {
+// Keep text and logo deterministic; let the campaign concept lead the composition.
+async function brandedImage(background, headline, name, subtitle = '', layout = 'top') {
   const [image, logo] = await Promise.all([
     createImageBitmap(background), fetch('/assets/brand/logo-negativo.png').then(r => r.blob()).then(createImageBitmap)
   ]);
-  const canvas = document.createElement('canvas');
-  canvas.width = 1080;
-  canvas.height = 1350;
-  const ctx = canvas.getContext('2d');
-  const scale = Math.max(1080 / image.width, 1350 / image.height);
-  ctx.drawImage(image, (1080 - image.width * scale) / 2, (1350 - image.height * scale) / 2, image.width * scale, image.height * scale);
-  const gradient = ctx.createLinearGradient(0, 0, 0, 950);
-  gradient.addColorStop(0, 'rgba(15,30,46,.91)');
-  gradient.addColorStop(1, 'rgba(15,30,46,0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 1080, 950);
-  ctx.fillStyle = '#e2742b';
-  ctx.fillRect(78, 116, 82, 6);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 80px Arial';
-  const lines = [];
-  for (const word of headline.trim().split(/\s+/)) {
-    const next = lines.length ? lines.at(-1) + ' ' + word : word;
-    if (!lines.length || ctx.measureText(next).width > 890) lines.push(word);
-    else lines[lines.length - 1] = next;
+  const canvas = document.createElement('canvas'); canvas.width=1080; canvas.height=1350;
+  const ctx=canvas.getContext('2d');
+  const scale=Math.max(1080/image.width,1350/image.height);
+  ctx.drawImage(image,(1080-image.width*scale)/2,(1350-image.height*scale)/2,image.width*scale,image.height*scale);
+  const config = {
+    top:{x:74,w:932,top:82,maxH:480,g:[0,0,0,650],align:'left',logoX:74,logoY:1245},
+    bottom:{x:74,w:932,top:790,maxH:430,g:[0,1350,0,650],align:'left',logoX:74,logoY:68},
+    split:{x:70,w:555,top:200,maxH:820,g:[0,0,760,0],align:'left',logoX:70,logoY:1245}
+  }[layout]||{x:74,w:932,top:82,maxH:480,g:[0,0,0,650],align:'left',logoX:74,logoY:1245};
+  const gradient=ctx.createLinearGradient(...config.g);
+  gradient.addColorStop(0,'rgba(8,25,43,.94)');gradient.addColorStop(.45,'rgba(8,25,43,.78)');gradient.addColorStop(1,'rgba(8,25,43,0)');
+  ctx.fillStyle=gradient;
+  if(layout==='bottom')ctx.fillRect(0,600,1080,750);
+  else if(layout==='split')ctx.fillRect(0,0,800,1350);
+  else ctx.fillRect(0,0,1080,680);
+  function wrap(text,size,weight) {
+    ctx.font=weight+' '+size+'px Arial, sans-serif';
+    const lines=[];
+    for(const word of text.trim().split(/\s+/).filter(Boolean)){
+      const next=lines.length?lines.at(-1)+' '+word:word;
+      if(!lines.length||ctx.measureText(next).width>config.w)lines.push(word);else lines[lines.length-1]=next;
+    }
+    return lines;
   }
-  if (lines.length > 4) throw new Error('A manchete ficou longa para a arte. Envie uma versão com manchete curta.');
-  lines.forEach((line, i) => ctx.fillText(line, 78, 220 + i * 91, 915));
-  if(subtitle){ctx.font='500 44px Arial';const sub=[];for(const word of subtitle.split(/\s+/)){const next=sub.length?sub.at(-1)+' '+word:word;if(!sub.length||ctx.measureText(next).width>890)sub.push(word);else sub[sub.length-1]=next;}if(sub.length>3)throw new Error('O subtítulo ficou longo para a arte. Recrie a peça com subtítulo curto.');sub.forEach((line,i)=>ctx.fillText(line,78,220+lines.length*91+18+i*54,915));}
-  ctx.fillStyle = 'rgba(15,30,46,.90)';
-  ctx.fillRect(0, 1200, 1080, 150);
-  const logoWidth=340,logoHeight=logoWidth*logo.height/logo.width;
-  ctx.drawImage(logo, 76, 1200+(150-logoHeight)/2, logoWidth, logoHeight);
-  image.close();
-  logo.close();
-  const result = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .93));
-  return new File([result], name + '.jpg', { type: 'image/jpeg' });
+  let size=layout==='split'?86:94, subSize=layout==='split'?37:42, lines,sub, height;
+  for(;size>=48;size-=2){
+    lines=wrap(headline,size,800);sub=wrap(subtitle,subSize,500);
+    height=lines.length*size*1.08+(sub.length?25+sub.length*subSize*1.24:0);
+    ctx.font='800 '+size+'px Arial, sans-serif';
+    if(height<=config.maxH&&lines.every(l=>ctx.measureText(l).width<=config.w))break;
+    if(size<70)subSize=34;
+  }
+  if(size<48)throw new Error('A manchete ficou longa para a composição. Recrie com texto curto.');
+  ctx.textBaseline='top';ctx.textAlign='left';
+  const start=config.top+(layout==='split'?Math.max(0,(config.maxH-height)/3):0);
+  ctx.font='800 '+size+'px Arial, sans-serif';
+  lines.forEach((line,i)=>{
+    ctx.fillStyle=i===lines.length-1&&lines.length>1?'#ffac56':'#ffffff';
+    ctx.fillText(line,config.x,start+i*size*1.08);
+  });
+  if(sub.length){
+    ctx.font='500 '+subSize+'px Arial, sans-serif';ctx.fillStyle='#ffffff';
+    sub.forEach((line,i)=>ctx.fillText(line,config.x,start+lines.length*size*1.08+25+i*subSize*1.24));
+  }
+  const logoWidth=245,logoHeight=logoWidth*logo.height/logo.width;
+  // Small localized contrast treatment, never a full-width institutional footer.
+  ctx.fillStyle='rgba(8,25,43,.78)';ctx.beginPath();ctx.roundRect(config.logoX-17,config.logoY-12,logoWidth+34,logoHeight+24,12);ctx.fill();
+  ctx.drawImage(logo,config.logoX,config.logoY,logoWidth,logoHeight);
+  image.close();logo.close();
+  const result=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93));
+  return new File([result],name+'.jpg',{type:'image/jpeg'});
 }
 function auditImageData(file) {
   // The reviewer sees the actual composed artwork at mobile reading scale.
@@ -182,7 +202,7 @@ function auditImageData(file) {
   });
 }
 async function reviewArtwork(post, lang, file, headline, subtitle, caption) {
-  const result=await edge('radar-visual-review',{post_id:post.id,lang,headline,subtitle,caption,image:await auditImageData(file)});
+  const result=await edge('radar-visual-review',{post_id:post.id,lang,headline,subtitle,caption,creative_review:true,image:await auditImageData(file)});
   const audit=validateVisualReview(result);
   if(!audit)throw new Error('A revisão visual retornou dados incompletos. A imagem não foi salva.');
   return audit;
@@ -196,12 +216,12 @@ export async function completeArtwork(edition, post, lang, message = () => {}, p
     for(let attempt=0;attempt<2;attempt++){
       progress(attempt?'Corrigindo a imagem após revisão visual…':'Gerando a arte a partir do texto revisado…');
       const base = await createBase(post, scene);
-      const file = await brandedImage(base.blob,headline,post.angle+'_PT',subtitle);
+      const file = await brandedImage(base.blob,headline,post.angle+'_PT',subtitle,LAYOUTS[post.angle]);
       progress('Controle de qualidade: conferindo a imagem pronta…');
       const audit=await reviewArtwork(post,lang,file,headline,subtitle,caption?.body||'');
       if(audit.passed){
         await call('/storage/v1/object/images/'+base.path,{method:'POST',file:base.blob});
-        await saveArt(edition,post,lang,file,base.path,{...audit,scene,attempts:attempt+1,previous_rejections:rejections});
+        await saveArt(edition,post,lang,file,base.path,{...audit,scene,layout:LAYOUTS[post.angle],attempts:attempt+1,previous_rejections:rejections});
         return;
       }
       correction=audit.issues || 'Torne a ligação com a mensagem comercial mais direta e a leitura mais clara.';
@@ -215,7 +235,7 @@ export async function completeArtwork(edition, post, lang, message = () => {}, p
   }
   const result = await edge('text-generate', {
     provider: 'openai', model: 'gpt-6.2-sol', json: true, max_tokens: 2400, purpose: 'radar.spanish',
-    system: 'Adapte a peça aprovada para espanhol latino-americano natural. Preserve a decisão de negócio, a ligação da manchete com a imagem, a oferta da VendaMais, o motivo comercial para agir, os fatos e os links. Sem Markdown. Retorne JSON.',
+    system: 'Adapte a peça aprovada para espanhol latino-americano natural. Preserve a decisão de negócio, a ligação da manchete com a imagem, a oferta da VendaMais, o motivo comercial para agir e os fatos. Para LATAM não ofereça o WhatsApp brasileiro: substitua seu link por https://vendamais.com.br/contato/ e convide a enviar mensagem pelo perfil ou pelo formulário de contato. Não invente um contato local. Sem Markdown. Retorne JSON.',
     prompt: `Retorne {"headline":"manchete curta até 65 caracteres","subtitle":"subtítulo de até 85 caracteres, traduzido se existir","caption":"legenda completa"}. Português aprovado: ${JSON.stringify(post.content_json)}. Orientação de revisão: ${post.meta?.radar_note||''}`
   });
   const translated = JSON.parse(result.text);
@@ -229,7 +249,7 @@ export async function completeArtwork(edition, post, lang, message = () => {}, p
   }
   const url = await signImage('images', path);
   const background = await fetch(url).then(response => response.blob());
-  const file=await brandedImage(background,headline,post.angle+'_ES',subtitle);
+  const file=await brandedImage(background,headline,post.angle+'_ES',subtitle,post.meta?.final_artworks?.pt?.visual_review?.layout||'top');
   progress('Controle de qualidade: conferindo a versão em espanhol…');
   const audit=await reviewArtwork(post,lang,file,headline,subtitle,caption);
   if(!audit.passed)throw new Error('A revisão visual em espanhol reprovou a arte: '+audit.issues.slice(0,170));
