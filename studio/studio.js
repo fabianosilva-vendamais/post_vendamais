@@ -2,7 +2,7 @@ import * as api from './backend.js?radar-social-20261214-5';
 import { approvedHtmlForBitrix, bitrixCheckpoint, BITRIX_SEGMENTS } from './bitrix.js';
 import { renderEmail, renderPlainText } from '../engine/newsletter-render.js';
 import { ANGLES, LANGS, approvedPost, captionFor, dateLabel, dayInBrazil, isManaged, nextWednesday,
-  parseNewsletter, plainCaption, publicationId, scheduleRows, selectedNewsletter } from './domain.js';
+  parseNewsletter, plainCaption, publicationId, scheduleRows, selectedNewsletter } from './domain.js?radar-calendar-20261214-1';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');

@@ -71,7 +71,13 @@ export function scheduleRows(edition, posts, publications, now = new Date()) {
     const post = posts.find(p => p.angle === angle.id);
     const records = publications.filter(p => p.post_id === post?.id && (p.lang || 'pt') === lang && p.status !== 'cancelled');
     const record = records.find(p => !p.draft) || records[0];
-    const time = record?.date_time || `${addDays(date, angle.day)}T${lang === 'pt' ? '09:00' : '10:00'}:00`;
+    // A single edition may have a pre-approved exceptional calendar (e.g. holiday recess).
+    const exceptionalDate = edition.brief?.radar_social_dates?.[angle.id];
+    const plannedDate = typeof exceptionalDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(exceptionalDate) &&
+      exceptionalDate >= (edition.edition_date || date) && !Number.isNaN(Date.parse(exceptionalDate)) &&
+      new Date(exceptionalDate + 'T12:00:00Z').toISOString().slice(0,10) === exceptionalDate
+      ? exceptionalDate : addDays(date, angle.day);
+    const time = record?.date_time || `${plannedDate}T${lang === 'pt' ? '09:00' : '10:00'}:00`;
     return { key: angle.id + '_' + lang, angle: angle.label, lang, post, record, time };
   }));
 }
