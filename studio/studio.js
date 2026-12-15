@@ -217,14 +217,15 @@ function publicationPanel(newsletter, approved) {
     return record ? badge('Confirmação pendente', 'wait') : badge(editable ? 'Aguardando aprovação' : 'Pendente');
   };
   const email = state.remote?.locaweb;
+  const independentEmail = edition.exports?.wordpress_confirmation?.source === 'wpvibe_authenticated_rest';
   const mailState = email === 'sent' ? badge('Enviado', 'good') : email === 'created' ? badge('Mensagem criada', 'good') :
-    wpId ? badge('Aguardando confirmação', 'wait') : badge('Vinculado à publicação');
+    wpId ? badge(independentEmail ? 'Envio não confirmado' : 'Aguardando confirmação', 'wait') : badge('Vinculado à publicação');
   const issue = state.remote?.issue;
   const bitrix = bitrixCheckpoint(edition.exports);
   const draft = bitrixDraft(edition.exports, newsletter);
   const bitrixScheduledAt = bitrix.recorded ? bitrix.entry.scheduled_at :
     edition.edition_date ? edition.edition_date + 'T06:00' : '';
-  const bitrixBadge = bitrix.externallyVerified ? badge('Confirmado no Bitrix24', 'good') :
+  const bitrixBadge = (bitrix.externallyVerified || bitrix.browserVerified) ? badge('Confirmado no Bitrix24', 'good') :
     bitrix.recorded ? badge('Registrado pelo responsável', 'wait') : draft.testReceived ? badge('Rascunho · teste recebido', 'wait') : draft.prepared ? badge('Rascunho preparado', 'wait') : badge('Pendente no Bitrix24', 'error');
   return `<section class="panel"><header class="panel-head"><h2>Programação</h2><span class="muted">Horário de Brasília</span></header>
     ${issue ? '<div class="panel-body">' + message(issue, true) + '</div>' : ''}
@@ -232,7 +233,7 @@ function publicationPanel(newsletter, approved) {
     <thead><tr><th scope="col">Conteúdo</th><th scope="col">Canal</th><th scope="col">Data e horário</th><th scope="col">Situação</th></tr></thead>
     <tbody><tr><td><strong>Newsletter</strong></td><td>Site VendaMais · WordPress</td><td>${slot('newsletter', wpDate || newsletterTime, wpId)}</td>
       <td>${wpRecord?.status === 'publish' ? badge('Publicado', 'good') : wpRecord?.status === 'future' ? badge('Agendado', 'good') : wpId ? badge('Agendamento registrado', 'good') : badge(editable ? 'Aguardando aprovação' : 'Pendente')}</td></tr>
-    <tr><td><strong>Envio por e-mail</strong></td><td>Assinantes · Locaweb</td><td>Na publicação no site</td><td>${mailState}</td></tr>
+    <tr><td><strong>Envio por e-mail</strong></td><td>Assinantes · Locaweb</td><td>${independentEmail ? 'Agendamento de e-mail separado' : 'Na publicação no site'}</td><td>${mailState}</td></tr>
     <tr><td><strong>Envio por e-mail</strong></td><td>Base comercial · Bitrix24<small>Excluir contatos e empresas da carteira Marcelo Caetano</small>${!bitrix.recorded && draft.prepared ? '<small>Campanha '+esc(draft.entry.campaign_id)+' · ainda não agendada</small>' : ''}</td>
       <td>${bitrixScheduledAt ? dateLabel(bitrixScheduledAt) : 'A definir'}</td><td>${bitrixBadge}</td></tr>
     ${rows.map(row => `<tr><td><strong>${row.angle}</strong><small>${LANGS[row.lang]}</small></td>
@@ -248,7 +249,7 @@ function publicationPanel(newsletter, approved) {
       ${editable && (!wpId || rows.some(row => !row.record)) && !bitrix.recorded ? button('approve-independent',state.remote?.plan ? 'Retomar site e redes' : 'Programar site e redes','accent',!!state.pending) : ''}
       ${(wpId || publications.length || editable) ? button('check-schedule','Conferir situação','',!!state.pending) : ''}
     </div><p>${!bitrix.recorded && draft.prepared ? (draft.testReceived ? 'Campanha preparada, duas exclusões conferidas, teste recebido e HTML validado. Falta autorizar e confirmar o agendamento no Bitrix24; não houve envio comercial.' : 'Campanha preparada e exclusões conferidas. Falta testar e agendar no Bitrix24.') : !bitrix.recorded ? 'O Bitrix24 não possui uma API de campanhas de Marketing disponível neste acesso. Você pode programar site e redes separadamente; o e-mail comercial permanecerá pendente até a campanha real e as duas exclusões Caetano serem conferidas.' :
-      editable ? 'A campanha do Bitrix24 foi informada manualmente; o Estúdio ainda não consulta seu status via API.' :
+      editable ? (bitrix.browserVerified ? 'Campanha '+esc(bitrix.entry.campaign_id)+' confirmada no painel Bitrix24; o Estúdio ainda não consulta seu status via API.' : 'A campanha do Bitrix24 foi informada manualmente; o Estúdio ainda não consulta seu status via API.') :
       approved < 3 ? 'A programação abre após aprovar a newsletter e os três posts.' : ''}</p></footer></section>`;
 }
 
@@ -674,4 +675,5 @@ try {
 } catch (error) {
   app.innerHTML = '<div class="panel panel-body">' + message(error.message, true) + '<a class="button" href="">Tentar novamente</a></div>';
 } finally { app.setAttribute('aria-busy', 'false'); }
+
 

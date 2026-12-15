@@ -4,9 +4,9 @@ globalThis.Deno={env:{get:n=>({SUPABASE_URL:'https://db.example',SUPABASE_SERVIC
 const {handle}=await import('../supabase/functions/radar-publication/index.js');
 const id='ed_test', angles=['consulting','training','business'], keys=angles.flatMap(a=>['pt','es'].map(l=>a+'_'+l));
 const plan={newsletter:'2099-12-16T06:00',...Object.fromEntries(keys.map((k,i)=>[k,'2099-12-'+(16+Math.floor(i/2))+'T'+(i%2?'10':'09')+':00']))};
-let db,remote,wordpress,counters,role,wrongWpDate;
+let db,remote,wordpress,counters,role,wrongWpDate,healthReady,wpUnavailable;
 const json=x=>Response.json(x);
-const start=()=>{db={edition:{id,brief:{radar_workflow:true},exports:{}},posts:angles.map(a=>({id:a,angle:a,status:'approved',content_json:{caption:{hook:a+' pt'}},content_es:{caption:{hook:a+' es'}},meta:{final_artworks:{pt:{image_id:a+'pt'},es:{image_id:a+'es'}}}})),records:[],intent:null};remote=[];wordpress=null;counters={wp:0,social:0,health:0};role='admin';wrongWpDate=false;};
+const start=()=>{db={edition:{id,brief:{radar_workflow:true},exports:{}},posts:angles.map(a=>({id:a,angle:a,status:'approved',content_json:{caption:{hook:a+' pt'}},content_es:{caption:{hook:a+' es'}},meta:{final_artworks:{pt:{image_id:a+'pt'},es:{image_id:a+'es'}}}})),records:[],intent:null};remote=[];wordpress=null;counters={wp:0,social:0,health:0};role='admin';wrongWpDate=false;healthReady=true;wpUnavailable=false;};
 globalThis.fetch=async (url,opts={})=>{const u=new URL(url),p=u.pathname,b=opts.body?JSON.parse(opts.body):null,m=opts.method||'GET';
  if(p==='/auth/v1/user')return json({id:'user'});
  if(u.hostname==='db.example'){
@@ -21,13 +21,14 @@ globalThis.fetch=async (url,opts={})=>{const u=new URL(url),p=u.pathname,b=opts.
   if(tab==='generated_images')return json([{file_url:'https://vendamais.com.br/wp-content/uploads/test.png'}]);
  }
  if(u.hostname==='vendamais.com.br'){
-  if(b.action==='health'){counters.health++;return json({ready:true});}
+  if(b.action==='health'){counters.health++;return json({ready:healthReady});}
+  if(wpUnavailable)return Response.json({error:'unavailable'},{status:503});
   if(b.action==='schedule'){counters.wp++;wordpress={id:5,status:'future',date:wrongWpDate?'2099-12-16T07:00:00':plan.newsletter+':00'};}
   return json({wordpress,locaweb:'created'});
  }
  if(u.hostname==='app.metricool.com'){
   const blog=u.searchParams.get('blogId');
-  if(p.includes('normalize/image'))return json({url:'https://metricool.example/fixture.png'});
+  if(p.includes('normalize/image'))return new Response('https://metricool.example/fixture.png',{headers:{'Content-Type':'text/plain'}});
   if(m==='POST'){counters.social++;const item={...b,id:'social-'+counters.social,blog};remote.push(item);return json(item);}
   return json(remote.filter(x=>x.blog===blog&&x.publicationDate.dateTime.slice(0,10)===u.searchParams.get('start').slice(0,10)));
  }
@@ -41,3 +42,20 @@ test('full workflow resumes after a genuine manual checkpoint without duplicate 
 
 test('template ID and missing exclusion are rejected by full approval',async()=>{start();const checkpoint={campaign_id:421,scheduled_at:plan.newsletter,status:'scheduled',exclude_contact_owner_id:'2041',exclude_company_owner_id:'2041',exclusions_confirmed:true};db.edition.exports.bitrix24=checkpoint;assert.equal((await call('approve')).status,400);checkpoint.campaign_id='500';checkpoint.exclude_company_owner_id='other';assert.equal((await call('approve')).status,400);assert.equal(counters.wp,0);});
 test('unexpected WordPress time halts social publication',async()=>{start();wrongWpDate=true;const x=await call('approve-independent');assert.equal(x.status,200);assert.equal(x.body.site_and_social_recorded,false);assert.match(x.body.issue,/horário confirmado no WordPress diverge/);assert.equal(counters.social,0);});
+
+
+test('verified independent WordPress schedule allows approved social posts but never implies Locaweb confirmation',async()=>{
+ start();healthReady=false;wpUnavailable=true;
+ db.edition.exports={wordpress_post_id:5,wordpress_scheduled_at:plan.newsletter,
+ wordpress_confirmation:{id:5,source:'wpvibe_authenticated_rest',status:'future',date:plan.newsletter,newsletter_version_id:'nl',jetpack_disabled:true,content_verified:true},
+ bitrix24:{campaign_id:'499',scheduled_at:plan.newsletter,status:'scheduled',exclude_contact_owner_id:'2041',exclude_company_owner_id:'2041',exclusions_confirmed:true}};
+ const result=await call('approve');
+ assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(counters.wp,0);assert.equal(counters.social,6);
+ assert.equal(result.body.site_and_social_recorded,true);assert.equal(result.body.locaweb,'pending');assert.equal(result.body.all_channels_recorded,false);
+ assert.match(result.body.issue,/Locaweb ainda exige confirmação/);await call('approve');assert.equal(counters.social,6);
+});
+test('a mismatched or unverified WordPress schedule cannot bypass failed health',async()=>{
+ start();healthReady=false;wpUnavailable=true;
+ db.edition.exports={wordpress_post_id:5,wordpress_scheduled_at:plan.newsletter,wordpress_confirmation:{id:5,source:'wpvibe_authenticated_rest',status:'future',date:plan.newsletter,newsletter_version_id:'different',jetpack_disabled:true,content_verified:true}};
+ const result=await call('approve-independent');assert.equal(result.status,503);assert.equal(counters.social,0);assert.equal(db.intent,null);
+});

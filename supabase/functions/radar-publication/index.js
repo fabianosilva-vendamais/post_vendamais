@@ -17,11 +17,16 @@ const eq = value => 'eq.' + value;
 class StudioError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
-async function request(url, { method = 'GET', body, headers = {}, timeout = 12000 } = {}) {
+async function request(url, { method = 'GET', body, headers = {}, timeout = 12000, allowText = false } = {}) {
   const result = await fetch(url, { method, redirect: 'error', signal: AbortSignal.timeout(timeout),
     headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body) });
   if (!result.ok) throw new StudioError('O serviço respondeu com erro.', result.status);
+  if (allowText) {
+    const value = await result.text();
+    try { return JSON.parse(value); }
+    catch { return value.trim(); }
+  }
   return result.json();
 }
 const project = () => env('SUPABASE_URL');
@@ -166,10 +171,13 @@ async function confirmSocial(state, intent, key, create) {
   const conflict = scheduled.some(item => !item.draft &&
     (sameDate(item, date) || comparable(item.text) === comparable(text)));
   if (conflict) throw new StudioError('O Metricool tem um horário ocupado ou um post igual. Confira o calendário.');
-  const url = await image(state, post, lang);
-  const normalized = await metricool('actions/normalize/image/url', blog, { url });
-  const mediaUrl = typeof normalized === 'string' ? normalized : normalized?.url || normalized?.data?.url;
-  if (!mediaUrl) throw new StudioError('O Metricool não confirmou o arquivo da arte.');
+  let url, normalized;
+  try { url = await image(state, post, lang); }
+  catch (e) { throw new StudioError('Arte: não foi possível acessar o arquivo aprovado ('+(e instanceof StudioError ? e.status : 'formato')+').'); }
+  try { normalized = await metricool('actions/normalize/image/url', blog, { url }, { allowText:true }); }
+  catch (e) { throw new StudioError('Mídia: o Metricool não confirmou a importação ('+(e instanceof StudioError ? e.status : 'formato')+').'); }
+  const mediaUrl = typeof normalized === 'string' ? normalized : normalized?.url || normalized?.data?.url || (typeof normalized?.data === 'string' ? normalized.data : null);
+  if (typeof mediaUrl !== 'string' || !/^https:\/\//i.test(mediaUrl)) throw new StudioError('Mídia: o Metricool não retornou uma URL válida.');
   if (!await setCheckpoint(intent, key, { state: 'sending' }, '')) return 'pending';
   const datetime = date.slice(0,16) + ':00';
   const remote = await metricool('v2/scheduler/posts', blog, {}, { method: 'POST', body: {
@@ -206,6 +214,19 @@ function bitrixEvidence(state) {
     recorded
   };
 }
+// An independently scheduled article is accepted only with explicit, version-bound
+// authenticated WordPress readback. It never implies Locaweb delivery.
+function registeredWordPress(state, plan) {
+  const e = state.edition.exports || {};
+  const w = e.wordpress_confirmation;
+  if (!w || w.source !== 'wpvibe_authenticated_rest' || w.content_verified !== true ||
+      w.jetpack_disabled !== true || w.newsletter_version_id !== state.newsletter?.id ||
+      !Number.isInteger(w.id) || w.id !== Number(e.wordpress_post_id) ||
+      w.status !== 'future' || localTime(w.date) !== localTime(e.wordpress_scheduled_at) ||
+      (plan && localTime(w.date) !== localTime(plan.newsletter)) ||
+      new Date(localTime(w.date) + ':00-03:00').getTime() <= Date.now()) return null;
+  return { id:w.id, status:'future', date:w.date, link:w.link, confirmation_source:w.source };
+}
 async function summarize(state, intent, member, create) {
   const result = { posts: {}, locaweb: 'pending', ...(intent ? { plan: intent.plan } : {}) };
   const issues = [];
@@ -214,6 +235,7 @@ async function summarize(state, intent, member, create) {
     issues.push('O Bitrix24 continua pendente: a campanha comercial exige confirmação das duas exclusões Caetano. O envio da Locaweb não substitui esse canal.');
   }
   const saved = state.edition.exports?.wordpress_post_id;
+  const registered = registeredWordPress(state, intent?.plan);
   if (saved || intent) {
     try {
       const wp = await wordpress(member, { action: create && !saved ? 'schedule' : 'check', edition: state.id, post_id: saved || null });
@@ -226,7 +248,7 @@ async function summarize(state, intent, member, create) {
       }
       if (wp.locaweb === 'error') issues.push('O disparo da Locaweb exige atenção.');
     } catch {
-      if (create) issues.push('O WordPress não confirmou o agendamento. Confira a situação antes de continuar.');
+      if (create && !registered) issues.push('O WordPress não confirmou o agendamento. Confira a situação antes de continuar.');
       else if (saved) {
         try {
           const wp = await request('https://vendamais.com.br/wp-json/wp/v2/posts/' + Number(saved) + '?_fields=id,date,status');
@@ -235,6 +257,11 @@ async function summarize(state, intent, member, create) {
       }
     }
   }
+  if (!result.wordpress && registered) {
+    result.wordpress = registered;
+    result.locaweb = 'pending';
+    issues.push('WordPress agendado e conferido por acesso autenticado; o envio aos assinantes pela Locaweb ainda exige confirmação independente.');
+  }
   const wpMatchesPlan = !intent || localTime(result.wordpress?.date) === localTime(intent.plan.newsletter);
   if (intent && result.wordpress?.id && !wpMatchesPlan) issues.push('O horário confirmado no WordPress diverge da programação aprovada. Confira antes de agendar as redes.');
   const readyToCreate = create && wpMatchesPlan && ['future','publish'].includes(result.wordpress?.status);
@@ -242,7 +269,7 @@ async function summarize(state, intent, member, create) {
     try { result.posts[key] = await confirmSocial(state, intent, key, readyToCreate); }
     catch (error) {
       result.posts[key] = 'pending';
-      if (create) issues.push(error instanceof StudioError && error.message.startsWith('O Metricool tem') ?
+      if (create) issues.push(error instanceof StudioError && /^(O Metricool tem|Arte:|Mídia:)/.test(error.message) ?
         error.message : 'Um ou mais agendamentos do Metricool precisam ser conferidos.');
     }
   }
@@ -289,7 +316,7 @@ async function approve(state, plan, member, existing, scope = 'all') {
   }
   if (state.records.some(record => !record.draft)) throw new StudioError('Já há posts registrados para esta edição. Confira a programação existente.');
   const health = await wordpress(member, { action:'health', edition:state.id }).catch(() => null);
-  if (!health?.ready) throw new StudioError('O WordPress e a Locaweb precisam ser conectados antes de agendar.', 503);
+  if (!health?.ready && !registeredWordPress(state, clean)) throw new StudioError('O WordPress e a Locaweb precisam ser conectados antes de agendar.', 503);
   // Preflight every provider before saving the approval or triggering any scheduling.
   for (const key of keys) {
     const [angle, lang] = key.split('_');
@@ -327,3 +354,4 @@ export async function handle(req) {
   }
 }
 if (typeof Deno !== 'undefined') Deno.serve(handle);
+

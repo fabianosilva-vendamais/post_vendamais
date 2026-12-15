@@ -47,7 +47,8 @@ export function bitrixCheckpoint(exports = {}) {
     entry.exclude_contact_owner_id === BITRIX_SEGMENTS.caetanoId &&
     entry.exclude_company_owner_id === BITRIX_SEGMENTS.caetanoId &&
     /^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(entry.scheduled_at || ''));
-  return { recorded: valid, entry, externallyVerified: valid && entry.verified_in_bitrix24_api === true };
+  return { recorded: valid, entry, externallyVerified: valid && entry.verified_in_bitrix24_api === true,
+    browserVerified: valid && entry.verified_in_bitrix24_ui === true && entry.confirmation_source === 'bitrix24_authenticated_browser' };
 }
 
 // Rascunho confirmado por operador, não substitui o comprovante de agendamento.
@@ -62,3 +63,4 @@ export function bitrixDraft(exports = {}, newsletter = null) {
   return { prepared: !!valid, entry, testReceived: !!valid && entry.test_status === 'received' && entry.test_html_mime_verified === true,
     url: valid ? 'https://bt.vendamais.com.br/marketing/letter/edit/' + campaignId + '/' : '' };
 }
+
