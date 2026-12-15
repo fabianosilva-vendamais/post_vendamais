@@ -90,7 +90,7 @@ function render() {
     <nav class="steps" aria-label="Etapas da edição">
       ${step('newsletter', 'Newsletter', nlStatus)}
       ${step('posts', 'Posts', approved + ' de 3 aprovados')}
-      ${step('publication', 'Publicação', known ? known + ' posts registrados' : approved === 3 && newsletter?.is_approved ? 'Aguardando aprovação' : 'Aguardando conteúdo')}
+      ${step('publication', 'Publicação', known ? known + ' posts registrados' + (!bitrixCheckpoint(edition.exports).recorded ? ' · Bitrix pendente' : '') : approved === 3 && newsletter?.is_approved ? 'Aguardando aprovação' : 'Aguardando conteúdo')}
     </nav>${state.jobs ? message(state.jobs) : ''}${state.pending ? message(state.pending) : ''}${state.jobError && !state.jobs ? message(state.jobError,true) : ''}
     ${state.step === 'newsletter' ? newsletterPanel(newsletter) : state.step === 'posts' ? postsPanel(newsletter) : publicationPanel(newsletter, approved)}`;
   if (state.step === 'newsletter' && newsletter) {
@@ -242,9 +242,10 @@ function publicationPanel(newsletter, approved) {
       button('copy-bitrix', 'Copiar código', '', !!state.pending) +
       button('download-bitrix', 'Baixar arquivo HTML', '', !!state.pending) : ''}
       ${editable ? button('register-bitrix','Registrar campanha real no Bitrix24','',!!state.pending) : ''}
-      ${editable && (!wpId || rows.some(row => !row.record)) ? button('approve-schedule',state.remote?.plan ? 'Retomar programação' : 'Aprovar programação','accent',!!state.pending || !bitrix.recorded) : ''}
+      ${editable && (!wpId || rows.some(row => !row.record)) && bitrix.recorded ? button('approve-schedule',state.remote?.plan ? 'Retomar programação' : 'Aprovar programação','accent',!!state.pending) : ''}
+      ${editable && (!wpId || rows.some(row => !row.record)) && !bitrix.recorded ? button('approve-independent',state.remote?.plan ? 'Retomar site e redes' : 'Programar site e redes','accent',!!state.pending) : ''}
       ${(wpId || publications.length || editable) ? button('check-schedule','Conferir situação','',!!state.pending) : ''}
-    </div><p>${!bitrix.recorded ? 'Obrigatório: programe a campanha real no Bitrix24, exclua as duas carteiras Caetano e registre seu ID e horário antes de aprovar a programação.' :
+    </div><p>${!bitrix.recorded ? 'O Bitrix24 não possui uma API de campanhas de Marketing disponível neste acesso. Você pode programar site e redes separadamente; o e-mail comercial permanecerá pendente até a campanha real e as duas exclusões Caetano serem conferidas.' :
       editable ? 'A campanha do Bitrix24 foi informada manualmente; o Estúdio ainda não consulta seu status via API.' :
       approved < 3 ? 'A programação abre após aprovar a newsletter e os três posts.' : ''}</p></footer></section>`;
 }
@@ -585,17 +586,33 @@ async function onAction(action) {
       announce(state.remote?.issue || 'Consulta concluída.', !!state.remote?.issue);
     });
   }
-  if (action === 'approve-schedule') {
-    if (!bitrixCheckpoint(edition.exports).recorded) {
+  if (action === 'approve-schedule' || action === 'approve-independent') {
+    const independent = action === 'approve-independent';
+    if (!independent && !bitrixCheckpoint(edition.exports).recorded) {
       announce('Antes de concluir, crie e programe a campanha no Bitrix24 e registre o ID real e as duas exclusões.', true);
       return;
     }
     const plan = state.remote?.plan || { newsletter: state.plan.newsletter || nextWednesday(edition.edition_date || dayInBrazil()) + 'T06:00' };
     if (!state.remote?.plan) for (const row of scheduleRows(edition, posts, publications)) plan[row.key] = state.plan[row.key] || row.time.slice(0, 16);
-    await run('Executando a programação aprovada…', async () => {
-      state.remote = await api.publication('approve', edition.id, plan);
-      announce(state.remote.issue || 'Programação conferida.', !!state.remote.issue);
+    const execute = () => run('Executando a programação aprovada…', async () => {
+      state.remote = await api.publication(independent ? 'approve-independent' : 'approve', edition.id, plan);
+      const confirmed = state.remote.site_and_social_recorded;
+      announce(confirmed && independent ? 'Site e redes confirmados. Bitrix24 e entrega por e-mail serão acompanhados separadamente.' :
+        state.remote.issue || 'Programação conferida.', !confirmed && !!state.remote.issue);
     });
+    if (independent) {
+      modal('Programar site e redes sem o Bitrix24?',
+        '<p>Esta aprovação autoriza a newsletter no WordPress, o fluxo vinculado da Locaweb e os seis posts em português e espanhol no Instagram e LinkedIn, nos horários exibidos.</p>' +
+        '<p><strong>O e-mail da base comercial no Bitrix24 não será enviado nem marcado como agendado.</strong></p>' +
+        '<label class="field"><input name="confirm" type="checkbox" required> Confirmo a programação destes canais mesmo com o Bitrix24 pendente.</label>',
+        'Confirmar site e redes', async form => {
+          if (!form.has('confirm')) throw new Error('Confirme a programação parcial.');
+          dialog.close();
+          await execute();
+        });
+      return;
+    }
+    await execute();
   }
 }
 

@@ -193,10 +193,10 @@ async function register(state, post, lang, item, date, media) {
 }
 function bitrixEvidence(state) {
   const item = state.edition.exports?.bitrix24 || {};
-  const recorded = /^\\d{1,15}$/.test(String(item.campaign_id || '')) && item.campaign_id !== '421' &&
+  const recorded = /^\d{1,15}$/.test(String(item.campaign_id || '')) && String(item.campaign_id) !== '421' &&
     ['scheduled','sent'].includes(item.status) && item.exclusions_confirmed === true &&
     item.exclude_contact_owner_id === '2041' && item.exclude_company_owner_id === '2041' &&
-    /^20\\d{2}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(String(item.scheduled_at || ''));
+    /^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(item.scheduled_at || ''));
   return {
     status: recorded ? 'manual_confirmation' : 'missing',
     campaign_id: recorded ? item.campaign_id : null,
@@ -211,7 +211,7 @@ async function summarize(state, intent, member, create) {
   const issues = [];
   result.bitrix24 = bitrixEvidence(state);
   if (!result.bitrix24.recorded) {
-    issues.push('Falta criar e programar a campanha real no Bitrix24 com exclusão da carteira Caetano. O envio da Locaweb não substitui esse canal.');
+    issues.push('O Bitrix24 continua pendente: a campanha comercial exige confirmação das duas exclusões Caetano. O envio da Locaweb não substitui esse canal.');
   }
   const saved = state.edition.exports?.wordpress_post_id;
   if (saved || intent) {
@@ -235,7 +235,9 @@ async function summarize(state, intent, member, create) {
       }
     }
   }
-  const readyToCreate = create && ['future','publish'].includes(result.wordpress?.status);
+  const wpMatchesPlan = !intent || localTime(result.wordpress?.date) === localTime(intent.plan.newsletter);
+  if (intent && result.wordpress?.id && !wpMatchesPlan) issues.push('O horário confirmado no WordPress diverge da programação aprovada. Confira antes de agendar as redes.');
+  const readyToCreate = create && wpMatchesPlan && ['future','publish'].includes(result.wordpress?.status);
   for (const key of keys) {
     try { result.posts[key] = await confirmSocial(state, intent, key, readyToCreate); }
     catch (error) {
@@ -248,15 +250,17 @@ async function summarize(state, intent, member, create) {
   result.issue = [...new Set(issues)].join(' ');
   // A configuração ou criação de mensagem não comprova entrega. Status por canal separado.
   const socialReady = keys.every(key => ['scheduled','published'].includes(result.posts[key]));
-  const wordpressReady = ['future','publish'].includes(result.wordpress?.status);
-  result.all_channels_recorded = !!(result.bitrix24.recorded && wordpressReady && socialReady &&
+  const wordpressReady = wpMatchesPlan && ['future','publish'].includes(result.wordpress?.status);
+  result.site_and_social_recorded = !!(wordpressReady && socialReady);
+  result.approval_scope = intent?.checkpoints?.approval_scope?.state || (intent ? 'all' : null);
+  result.all_channels_recorded = !!(result.bitrix24.recorded && result.site_and_social_recorded &&
     ['created','sent'].includes(result.locaweb));
   result.independent_delivery_verified = result.all_channels_recorded &&
     result.bitrix24.verified_remotely && result.locaweb === 'sent';
   return result;
 }
-async function approve(state, plan, member, existing) {
-  if (!bitrixEvidence(state).recorded) {
+async function approve(state, plan, member, existing, scope = 'all') {
+  if (scope === 'all' && !bitrixEvidence(state).recorded) {
     throw new StudioError('Programe a campanha real no Bitrix24 e registre seu ID e horário antes de aprovar a programação. A Locaweb não substitui o envio comercial.');
   }
   if (state.edition.brief?.radar_workflow !== true || !state.newsletter?.html ||
@@ -299,7 +303,7 @@ async function approve(state, plan, member, existing) {
   await rest('radar_publication_intents', { on_conflict: 'edition_id' }, { method: 'POST',
     headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
     body: { edition_id: state.id, workspace_id: member.workspace, newsletter_version_id: state.newsletter.id,
-      plan: clean, approved_by: member.id } });
+      plan: clean, approved_by: member.id, checkpoints: { approval_scope: { state: scope } } } });
   const saved = await intentById(state.id);
   if (!saved || Object.keys(clean).some(key => clean[key] !== saved.plan[key])) {
     throw new StudioError('A programação mudou. Confira a versão registrada.', 409);
@@ -312,9 +316,11 @@ export async function handle(req) {
   try {
     const member = await identity(req);
     const { action, id, plan } = await req.json();
-    if (!['check','approve'].includes(action) || !/^[\w-]{1,90}$/.test(String(id))) throw new StudioError('Abra uma edição válida.');
+    if (!['check','approve','approve-independent'].includes(action) || !/^[\w-]{1,90}$/.test(String(id))) throw new StudioError('Abra uma edição válida.');
     const [state, intent] = await Promise.all([lookup(id,member), intentById(id)]);
-    return response(await summarize(state, action === 'approve' ? await approve(state,plan,member,intent) : intent, member, action === 'approve'));
+    const creating = action !== 'check';
+    const scope = action === 'approve-independent' ? 'site_and_social_only' : 'all';
+    return response(await summarize(state, creating ? await approve(state,plan,member,intent,scope) : intent, member, creating));
   } catch (error) {
     return response({ error: error instanceof StudioError ? error.message : 'Não foi possível conferir a programação.' },
       error instanceof StudioError ? error.status : 502);
