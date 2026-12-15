@@ -9,7 +9,7 @@ const dialog = document.querySelector('#dialog');
 const live = document.querySelector('#live');
 const signOut = document.querySelector('#sign-out');
 const state = { editions: [], id: '', detail: null, step: 'newsletter', angle: 'consulting',
-  lang: 'pt', device: 'desktop', pending: '', jobs: '', jobError:'', plan: {}, remote: null };
+  lang: 'pt', device: 'desktop', pending: '', jobs: '', jobError:'', plan: {}, remote: null, role: '' };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const badge = (text, style = '') => `<span class="badge ${style}">${esc(text)}</span>`;
@@ -37,6 +37,12 @@ function login(email = '', access = false) {
   signOut.hidden = true;
 }
 async function loadList(preferred) {
+  // Refresh the authoritative workspace role; a cached login profile may have no role.
+  state.role = '';
+  try {
+    const role = await api.call('/rest/v1/rpc/my_role', { method: 'POST', data: {} });
+    if (['admin', 'editor', 'viewer'].includes(role)) state.role = role;
+  } catch { /* fail closed; server still enforces administrator authorization */ }
   state.editions = await api.listEditions();
   const known = new Set(state.editions.map(e => e.id));
   const id = [preferred, new URLSearchParams(location.search).get('edicao'), localStorage.getItem('vm_radar_edition'), state.editions[0]?.id]
@@ -192,7 +198,7 @@ async function loadArt(post, lang) {
 
 function publicationPanel(newsletter, approved) {
   const { edition, posts, publications } = state.detail;
-  const editable = isManaged(edition) && newsletter?.is_approved && approved === 3 && api.db.user?.role === 'admin';
+  const editable = isManaged(edition) && newsletter?.is_approved && approved === 3 && state.role === 'admin';
   const wpRecord = state.remote?.wordpress;
   const wpDate = wpRecord?.date || edition.exports?.wordpress_scheduled_at;
   const wpId = wpRecord?.id || edition.exports?.wordpress_post_id;
@@ -640,7 +646,7 @@ app.addEventListener('submit', async event => {
     line.textContent = error.message;
   } finally { submit.disabled = false; }
 });
-signOut.onclick = () => { api.auth.signOut(); state.detail = null; state.id = ''; login(); };
+signOut.onclick = () => { api.auth.signOut(); state.detail = null; state.id = ''; state.role = ''; login(); };
 
 try {
   if (api.auth.configured() && await api.auth.refreshIfNeeded()) await loadList();
