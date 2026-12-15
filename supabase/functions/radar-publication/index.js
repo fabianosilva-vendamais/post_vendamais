@@ -225,7 +225,9 @@ function registeredWordPress(state, plan) {
       w.status !== 'future' || localTime(w.date) !== localTime(e.wordpress_scheduled_at) ||
       (plan && localTime(w.date) !== localTime(plan.newsletter)) ||
       new Date(localTime(w.date) + ':00-03:00').getTime() <= Date.now()) return null;
-  return { id:w.id, status:'future', date:w.date, link:w.link, confirmation_source:w.source };
+  return { id:w.id, status:'future', date:w.date, link:w.link, confirmation_source:w.source,
+    newsletter_channel_confirmed: w.newsletter_channel === 'vendamais' &&
+      w.newsletter_channel_source === 'wordpress_authenticated_editor' && w.newsletter_channel_persisted === true };
 }
 async function summarize(state, intent, member, create) {
   const result = { posts: {}, locaweb: 'pending', ...(intent ? { plan: intent.plan } : {}) };
@@ -260,8 +262,13 @@ async function summarize(state, intent, member, create) {
   if (!result.wordpress && registered) {
     result.wordpress = registered;
     result.locaweb = 'pending';
-    issues.push('WordPress agendado e conferido por acesso autenticado; o envio aos assinantes pela Locaweb ainda exige confirmação independente.');
+    if (!registered.newsletter_channel_confirmed) issues.push('WordPress agendado e conferido por acesso autenticado; o envio aos assinantes pela Locaweb ainda exige confirmação independente.');
   }
+  // A selected and persisted WordPress channel is a confirmed publication trigger,
+  // not proof that Locaweb created a message or delivered it.
+  if (registered?.newsletter_channel_confirmed && result.wordpress?.status === 'future' &&
+      Number(result.wordpress.id) === registered.id && localTime(result.wordpress.date) === localTime(registered.date) &&
+      result.locaweb === 'pending') result.locaweb = 'linked';
   const wpMatchesPlan = !intent || localTime(result.wordpress?.date) === localTime(intent.plan.newsletter);
   if (intent && result.wordpress?.id && !wpMatchesPlan) issues.push('O horário confirmado no WordPress diverge da programação aprovada. Confira antes de agendar as redes.');
   const readyToCreate = create && wpMatchesPlan && ['future','publish'].includes(result.wordpress?.status);

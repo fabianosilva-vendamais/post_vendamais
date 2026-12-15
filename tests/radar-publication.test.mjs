@@ -59,3 +59,13 @@ test('a mismatched or unverified WordPress schedule cannot bypass failed health'
  db.edition.exports={wordpress_post_id:5,wordpress_scheduled_at:plan.newsletter,wordpress_confirmation:{id:5,source:'wpvibe_authenticated_rest',status:'future',date:plan.newsletter,newsletter_version_id:'different',jetpack_disabled:true,content_verified:true}};
  const result=await call('approve-independent');assert.equal(result.status,503);assert.equal(counters.social,0);assert.equal(db.intent,null);
 });
+
+test('persisted VendaMais channel shows linked trigger, not sent or created Locaweb campaign',async()=>{
+ start();healthReady=false;wpUnavailable=true;
+ db.edition.exports={wordpress_post_id:5,wordpress_scheduled_at:plan.newsletter,
+ wordpress_confirmation:{id:5,source:'wpvibe_authenticated_rest',status:'future',date:plan.newsletter,newsletter_version_id:'nl',jetpack_disabled:true,content_verified:true,newsletter_channel:'vendamais',newsletter_channel_source:'wordpress_authenticated_editor',newsletter_channel_persisted:true},
+ bitrix24:{campaign_id:'499',scheduled_at:plan.newsletter,status:'scheduled',exclude_contact_owner_id:'2041',exclude_company_owner_id:'2041',exclusions_confirmed:true}};
+ const result=await call('approve');assert.equal(result.status,200);assert.equal(result.body.locaweb,'linked');
+ assert.equal(result.body.all_channels_recorded,false);assert.equal(result.body.independent_delivery_verified,false);assert.equal(counters.social,6);
+ assert.doesNotMatch(result.body.issue,/confirmação independente/);
+});

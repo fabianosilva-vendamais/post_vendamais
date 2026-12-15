@@ -217,8 +217,15 @@ function publicationPanel(newsletter, approved) {
     return record ? badge('Confirmação pendente', 'wait') : badge(editable ? 'Aguardando aprovação' : 'Pendente');
   };
   const email = state.remote?.locaweb;
-  const independentEmail = edition.exports?.wordpress_confirmation?.source === 'wpvibe_authenticated_rest';
+  const wpConfirmation = edition.exports?.wordpress_confirmation;
+  const channelLinked = email === 'linked' || (wpConfirmation?.source === 'wpvibe_authenticated_rest' &&
+    wpConfirmation?.newsletter_channel === 'vendamais' && wpConfirmation?.newsletter_channel_source === 'wordpress_authenticated_editor' &&
+    wpConfirmation?.newsletter_channel_persisted === true && wpConfirmation?.newsletter_version_id === newsletter?.id &&
+    wpConfirmation?.id === Number(wpId) && wpRecord?.status !== 'publish' &&
+    new Date(String(wpConfirmation.date).slice(0,16)+':00-03:00').getTime() > Date.now());
+  const independentEmail = wpConfirmation?.source === 'wpvibe_authenticated_rest' && !channelLinked;
   const mailState = email === 'sent' ? badge('Enviado', 'good') : email === 'created' ? badge('Mensagem criada', 'good') :
+    email === 'error' ? badge('Erro no envio', 'error') : channelLinked ? badge('Canal de envio confirmado', 'good') :
     wpId ? badge(independentEmail ? 'Envio não confirmado' : 'Aguardando confirmação', 'wait') : badge('Vinculado à publicação');
   const issue = state.remote?.issue;
   const bitrix = bitrixCheckpoint(edition.exports);
