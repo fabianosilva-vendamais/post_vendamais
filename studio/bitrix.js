@@ -49,3 +49,16 @@ export function bitrixCheckpoint(exports = {}) {
     /^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(entry.scheduled_at || ''));
   return { recorded: valid, entry, externallyVerified: valid && entry.verified_in_bitrix24_api === true };
 }
+
+// Rascunho confirmado por operador, não substitui o comprovante de agendamento.
+export function bitrixDraft(exports = {}, newsletter = null) {
+  const entry = exports?.bitrix24_draft || {};
+  const campaignId = String(entry.campaign_id || '');
+  const valid = newsletter?.is_approved === true && entry.newsletter_version_id === newsletter.id &&
+    /^\d{1,15}$/.test(campaignId) && campaignId !== '421' && entry.status === 'draft' &&
+    entry.html_verified === true && entry.exclusions_confirmed === true &&
+    entry.exclude_contact_owner_id === BITRIX_SEGMENTS.caetanoId &&
+    entry.exclude_company_owner_id === BITRIX_SEGMENTS.caetanoId;
+  return { prepared: !!valid, entry, testReceived: !!valid && entry.test_status === 'received' && entry.test_html_mime_verified === true,
+    url: valid ? 'https://bt.vendamais.com.br/marketing/letter/edit/' + campaignId + '/' : '' };
+}
