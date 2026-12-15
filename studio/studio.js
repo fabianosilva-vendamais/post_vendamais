@@ -493,7 +493,7 @@ async function onAction(action) {
       '<p class="muted">Registre somente depois de criar e programar a campanha no Marketing do Bitrix24. Não use o ID do modelo 421.</p>' +
       field('campaign_id', 'ID da campanha REAL (não do modelo)', old.campaign_id || (draft.prepared ? draft.entry.campaign_id : ''), 'text', 'pattern="[0-9]{1,15}"') +
       field('scheduled_at', 'Data e horário confirmados no Bitrix24', old.scheduled_at || edition.edition_date + 'T06:00', 'datetime-local') +
-      field('recipients', 'Quantidade de destinatários após exclusões (opcional)', old.recipients ?? '', 'number', 'min="0" max="10000000"') +
+      '<label class="field">Quantidade de destinatários após exclusões (opcional)<input name="recipients" type="number" min="0" max="10000000" value="'+esc(old.recipients ?? '')+'"></label>' +
       '<label class="field"><input type="checkbox" name="exclusions_confirmed" required> Conferi as exclusões: ' +
       esc(BITRIX_SEGMENTS.excludedContacts) + ' e ' + esc(BITRIX_SEGMENTS.excludedCompanies) + '.</label>' +
       '<label class="field"><input type="checkbox" name="html_test_rendered" required> Fiz um envio de teste e recebi o e-mail diagramado (sem tags HTML visíveis), com imagens, links e cancelamento de inscrição corretos.</label>',
