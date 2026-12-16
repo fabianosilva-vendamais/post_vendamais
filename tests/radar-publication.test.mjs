@@ -4,9 +4,9 @@ globalThis.Deno={env:{get:n=>({SUPABASE_URL:'https://db.example',SUPABASE_SERVIC
 const {handle}=await import('../supabase/functions/radar-publication/index.js');
 const id='ed_test', angles=['consulting','training','business'], keys=angles.flatMap(a=>['pt','es'].map(l=>a+'_'+l));
 const plan={newsletter:'2099-12-16T06:00',...Object.fromEntries(keys.map((k,i)=>[k,'2099-12-'+(16+Math.floor(i/2))+'T'+(i%2?'10':'09')+':00']))};
-let db,remote,wordpress,counters,role,wrongWpDate,healthReady,wpUnavailable;
+let db,remote,wordpress,counters,role,wrongWpDate,healthReady,wpUnavailable,previewReenabled;
 const json=x=>Response.json(x);
-const start=()=>{db={edition:{id,brief:{radar_workflow:true},exports:{}},posts:angles.map(a=>({id:a,angle:a,status:'approved',content_json:{caption:{hook:a+' pt'}},content_es:{caption:{hook:a+' es'}},meta:{final_artworks:{pt:{image_id:a+'pt'},es:{image_id:a+'es'}}}})),records:[],intent:null};remote=[];wordpress=null;counters={wp:0,social:0,health:0};role='admin';wrongWpDate=false;healthReady=true;wpUnavailable=false;};
+const start=()=>{db={edition:{id,brief:{radar_workflow:true},exports:{}},posts:angles.map(a=>({id:a,angle:a,status:'approved',content_json:{caption:{hook:a+' pt'}},content_es:{caption:{hook:a+' es'}},meta:{final_artworks:{pt:{image_id:a+'pt'},es:{image_id:a+'es'}}}})),records:[],intent:null};remote=[];wordpress=null;counters={wp:0,social:0,health:0};role='admin';wrongWpDate=false;healthReady=true;wpUnavailable=false;previewReenabled=false;};
 globalThis.fetch=async (url,opts={})=>{const u=new URL(url),p=u.pathname,b=opts.body?JSON.parse(opts.body):null,m=opts.method||'GET';
  if(p==='/auth/v1/user')return json({id:'user'});
  if(u.hostname==='db.example'){
@@ -29,7 +29,7 @@ globalThis.fetch=async (url,opts={})=>{const u=new URL(url),p=u.pathname,b=opts.
  if(u.hostname==='app.metricool.com'){
   const blog=u.searchParams.get('blogId');
   if(p.includes('normalize/image'))return new Response('https://metricool.example/fixture.png',{headers:{'Content-Type':'text/plain'}});
-  if(m==='POST'){counters.social++;const item={...b,id:'social-'+counters.social,blog};remote.push(item);return json(item);}
+  if(m==='POST'){counters.social++;const item={...b,id:'social-'+counters.social,blog};if(previewReenabled)item.linkedinData.previewIncluded=true;remote.push(item);return json(item);}
   return json(remote.filter(x=>x.blog===blog&&x.publicationDate.dateTime.slice(0,10)===u.searchParams.get('start').slice(0,10)));
  }
  throw new Error('Unmocked '+u.origin+p);
@@ -68,4 +68,12 @@ test('persisted VendaMais channel shows linked trigger, not sent or created Loca
  const result=await call('approve');assert.equal(result.status,200);assert.equal(result.body.locaweb,'linked');
  assert.equal(result.body.all_channels_recorded,false);assert.equal(result.body.independent_delivery_verified,false);assert.equal(counters.social,6);
  assert.doesNotMatch(result.body.issue,/confirmação independente/);
+});
+
+test('photo posts preserve artwork and disable link previews in all six PT/ES payloads',async()=>{
+ start();const result=await call('approve-independent');assert.equal(result.body.site_and_social_recorded,true);
+ assert.equal(remote.length,6);for(const post of remote){assert.equal(post.linkedinData.previewIncluded,false);assert.equal(post.saveExternalMediaFiles,true);assert.equal(post.media.length,1);assert.equal(post.media[0],'https://metricool.example/fixture.png');}
+});
+test('provider re-enabling link previews cannot be confirmed as a successful photo publication',async()=>{
+ start();previewReenabled=true;const result=await call('approve-independent');assert.equal(result.body.site_and_social_recorded,false);assert.equal(db.records.length,0);assert.ok(Object.values(result.body.posts).every(status=>status==='pending'));
 });

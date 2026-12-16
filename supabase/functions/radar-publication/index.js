@@ -117,6 +117,8 @@ async function remotePosts(blogId, date) {
 }
 function metricoolStatus(remote) {
   if (!remote || !hasChannels(remote) || remote.draft || remote.autoPublish !== true) return 'pending';
+  // Link previews turn attached artwork into a thumbnail instead of a photo post.
+  if (remote.media?.length && remote.linkedinData?.previewIncluded === true) return 'error';
   const states = (remote.providers || []).filter(p => channels.includes(p.network)).map(p => String(p.status || p.publicationStatus || '').toLowerCase());
   if (states.some(s => ['failed','error','rejected'].includes(s))) return 'error';
   if (states.length === 2 && states.every(s => ['published','sent','completed'].includes(s))) return 'published';
@@ -181,15 +183,16 @@ async function confirmSocial(state, intent, key, create) {
   if (!await setCheckpoint(intent, key, { state: 'sending' }, '')) return 'pending';
   const datetime = date.slice(0,16) + ':00';
   const remote = await metricool('v2/scheduler/posts', blog, {}, { method: 'POST', body: {
-    autoPublish: true, draft: false, text, media: [mediaUrl], mediaAltText: [''], descendants: [],
+    autoPublish: true, draft: false, text, media: [mediaUrl], mediaAltText: [''], saveExternalMediaFiles: true, descendants: [],
     hasNotReadNotes: false, shortener: false, smartLinkData: { ids: [] }, firstCommentText: '',
     providers: channels.map(network => ({ network })), publicationDate: { dateTime: datetime, timezone },
-    linkedinData: { type: 'post', previewIncluded: true, publishImagesAsPDF: false, documentTitle: '' },
+    linkedinData: { type: 'post', previewIncluded: false, publishImagesAsPDF: false, documentTitle: '' },
     instagramData: { type: 'POST', collaborators: [], showReelOnFeed: true }
   } });
   const checked = (await remotePosts(blog, date)).find(item => idOf(remote) && String(idOf(item)) === String(idOf(remote)));
   if (!checked || !hasChannels(checked) || !sameDate(checked,date) || checked.draft ||
-      comparable(checked.text) !== comparable(text) || checked.media?.length !== 1) return 'pending';
+      comparable(checked.text) !== comparable(text) || checked.media?.length !== 1 ||
+      checked.linkedinData?.previewIncluded !== false) return 'pending';
   await register(state, post, lang, checked, date, [mediaUrl]);
   await setCheckpoint(intent, key, { state: 'confirmed' });
   return metricoolStatus(checked);
