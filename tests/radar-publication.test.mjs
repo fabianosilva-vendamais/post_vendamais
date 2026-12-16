@@ -77,3 +77,19 @@ test('photo posts preserve artwork and disable link previews in all six PT/ES pa
 test('provider re-enabling link previews cannot be confirmed as a successful photo publication',async()=>{
  start();previewReenabled=true;const result=await call('approve-independent');assert.equal(result.body.site_and_social_recorded,false);assert.equal(db.records.length,0);assert.ok(Object.values(result.body.posts).every(status=>status==='pending'));
 });
+
+test('LinkedIn replacements retain Instagram evidence without counting the deleted LinkedIn share',async()=>{
+ start();await call('approve-independent');
+ for(const original of [...remote]){
+  const record=db.records.find(record=>record.remote.id===original.id);
+  record.networks=['instagram'];original.providers.forEach(provider=>provider.status='PUBLISHED');original.linkedinData.previewIncluded=true;
+  const replacement={...original,id:original.id+'-replacement',providers:[{network:'linkedin',status:'PUBLISHED'}],linkedinData:{previewIncluded:false}};
+  remote.push(replacement);db.records.push({...record,id:record.id+'-replacement',networks:['linkedin'],remote:{id:replacement.id}});
+ }
+ const result=await call('check');assert.ok(Object.values(result.body.posts).every(status=>status==='published'));
+});
+test('a deleted LinkedIn share cannot cover a missing replacement',async()=>{
+ start();await call('approve-independent');
+ db.records.forEach(record=>record.networks=['instagram']);
+ const result=await call('check');assert.ok(Object.values(result.body.posts).every(status=>status==='pending'));
+});

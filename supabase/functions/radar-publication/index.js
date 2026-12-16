@@ -153,13 +153,26 @@ async function confirmSocial(state, intent, key, create) {
   if (!date) return null;
   const blog = brand(state, lang);
   const scheduled = await remotePosts(blog, date);
-  const confirmed = scheduled.find(item => saved.some(row => String(idOf(row.remote)) === String(idOf(item))));
+  const confirmed = scheduled.find(item => saved.some(row => channels.every(channel => row.networks?.includes(channel)) &&
+    String(idOf(row.remote)) === String(idOf(item))));
   if (confirmed) return metricoolStatus(confirmed);
-  // Legacy split records can cover both networks through two separate posts.
+  // A replaced LinkedIn post and the original Instagram post have separate IDs.
+  // Only credit the channels that each local record still owns.
   if (saved.length) {
-    const matches = scheduled.filter(item => saved.some(row => String(idOf(row.remote)) === String(idOf(item))));
-    const found = new Set(matches.flatMap(item => item.providers || []).map(item => item.network || item));
-    return channels.every(channel => found.has(channel)) ? 'scheduled' : 'pending';
+    const states = channels.map(channel => {
+      const item = scheduled.find(candidate => saved.some(row => row.networks?.includes(channel) &&
+        String(idOf(row.remote)) === String(idOf(candidate))));
+      if (!item || item.draft || item.autoPublish !== true) return 'pending';
+      if (channel === 'linkedin' && item.media?.length && item.linkedinData?.previewIncluded === true) return 'error';
+      const provider = item.providers?.find(provider => provider.network === channel);
+      const status = String(provider?.status || provider?.publicationStatus || '').toLowerCase();
+      if (['failed','error','rejected'].includes(status)) return 'error';
+      if (['published','sent','completed'].includes(status)) return 'published';
+      const time = localTime(item.publicationDate?.dateTime);
+      return provider && time && new Date(time + ':00-03:00').getTime() > Date.now() ? 'scheduled' : 'pending';
+    });
+    return states.includes('error') ? 'error' : states.every(status => status === 'published') ? 'published' :
+      states.every(status => ['scheduled','published'].includes(status)) ? 'scheduled' : 'pending';
   }
   const text = caption(post, lang);
   const samePost = scheduled.find(item => !item.draft && sameDate(item, date) && hasChannels(item) && item.media?.length === 1 &&
