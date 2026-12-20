@@ -10,3 +10,7 @@ verify_jwt = false
 verify_jwt = false
 [functions.publish-schedule]
 verify_jwt = false
+
+[functions.vm-video-studio]
+verify_jwt = false
+
