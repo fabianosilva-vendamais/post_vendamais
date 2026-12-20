@@ -14,7 +14,7 @@ test('exporta o HTML aprovado para Bitrix sem reescrever o conteúdo editorial',
   assert.doesNotMatch(html, /&lt;table|&lt;div/i, 'Não exportar HTML escapado como texto');
 });
 test('bloqueia envio com HTML sem descadastro obrigatório', () => {
-  const noUnsubscribe = original.replace(/<a href="#UNSUBSCRIBE_LINK#">Cancelar inscrição<\\/a>/, '');
+  const noUnsubscribe = original.replace(/<a href="#UNSUBSCRIBE_LINK#">Cancelar inscrição<\/a>/, '');
   assert.throws(() => approvedHtmlForBitrix({ is_approved: true, html: noUnsubscribe }, '2026-12-09'), /cancelamento/);
 });
 

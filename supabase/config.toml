@@ -14,3 +14,7 @@ verify_jwt = false
 [functions.vm-video-studio]
 verify_jwt = false
 
+
+[functions.vm-direction]
+# One-time job tokens or the authenticated CRM bridge are verified by the function.
+verify_jwt = false

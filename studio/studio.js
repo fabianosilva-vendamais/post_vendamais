@@ -49,6 +49,7 @@ async function loadList(preferred) {
     .find(value => known.has(value));
   if (id) await openEdition(id);
   else render();
+  if (location.hash === '#direcao') await directionRoute();
 }
 async function openEdition(id, preserveStep = false) {
   const moved = state.id !== id;
@@ -674,7 +675,26 @@ app.addEventListener('submit', async event => {
     line.textContent = error.message;
   } finally { submit.disabled = false; }
 });
-signOut.onclick = () => { api.auth.signOut(); state.detail = null; state.id = ''; state.role = ''; login(); };
+let directionModule;
+async function directionRoute(){
+  const root=document.getElementById('direction');
+  if(!root)return;
+  const show=location.hash==='#direcao'&&['admin','editor'].includes(state.role);
+  root.hidden=!show;app.hidden=show;
+  const link=document.getElementById('direction-link');
+  if(link){link.textContent=show?'Voltar ao Radar':'Direção editorial';link.href=show?'#radar':'#direcao';}
+  if(!show){root._dispose?.();return;}
+  try{
+    directionModule ||= await import('./direction.js?v=1');
+    await directionModule.mount(root,api,brief=>{
+      location.hash='radar';
+      editorialDialog();
+      dialog.querySelector('[name=brief]').value=brief;
+    });
+  }catch{root.innerHTML='<p role="alert">Não foi possível carregar a direção editorial. <a href="#radar">Voltar ao Radar</a></p>';}
+}
+if(typeof window.addEventListener==='function')window.addEventListener('hashchange',directionRoute);
+signOut.onclick = () => { const board=document.getElementById('direction');if(board){board._dispose?.();board.hidden=true;board.innerHTML='';app.hidden=false;} location.hash='radar'; api.auth.signOut(); state.detail = null; state.id = ''; state.role = ''; login(); };
 
 try {
   if (api.auth.configured() && await api.auth.refreshIfNeeded()) await loadList();
@@ -682,5 +702,3 @@ try {
 } catch (error) {
   app.innerHTML = '<div class="panel panel-body">' + message(error.message, true) + '<a class="button" href="">Tentar novamente</a></div>';
 } finally { app.setAttribute('aria-busy', 'false'); }
-
-
