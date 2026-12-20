@@ -685,7 +685,7 @@ async function directionRoute(){
   if(link){link.textContent=show?'Voltar ao Radar':'Direção editorial';link.href=show?'#radar':'#direcao';}
   if(!show){root._dispose?.();return;}
   try{
-    directionModule ||= await import('./direction.js?v=1');
+    directionModule ||= await import('./direction.js?v=pausa-1');
     await directionModule.mount(root,api,brief=>{
       location.hash='radar';
       editorialDialog();
