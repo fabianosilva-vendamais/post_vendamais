@@ -157,6 +157,41 @@ function cover(ctx, image, x, y, width, height) {
   ctx.drawImage(image, (image.naturalWidth - cropWidth) / 2, (image.naturalHeight - cropHeight) / 2, cropWidth, cropHeight, x, y, width, height);
 }
 
+function photoStory(ctx, photo, brand, logo, headline, bottom) {
+  const h = ctx.canvas.height;
+  const square = h === 1080;
+  cover(ctx, photo, 0, 0, 1080, h);
+  const depth = square ? 285 : 420;
+  const ink = ctx.createLinearGradient(0, bottom ? h : 0, 0, bottom ? h - depth : depth);
+  ink.addColorStop(0, 'rgba(7,25,45,.97)');
+  ink.addColorStop(.64, 'rgba(7,25,45,.80)');
+  ink.addColorStop(1, 'rgba(7,25,45,0)');
+  ctx.fillStyle = ink;
+  ctx.fillRect(0, bottom ? h - depth : 0, 1080, depth);
+  const y = bottom ? h - (square ? 250 : 314) : (square ? 24 : 42);
+  fit(ctx, brand, 52, y, 190, 56);
+  if (logo) {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(861, y, 167, 56);
+    fit(ctx, logo, 872, y + 6, 145, 44);
+  }
+  const words = headline.trim().split(/\s+/);
+  for (let size = square ? 65 : 76; size >= 44; size -= 2) {
+    ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
+    const lines = [''];
+    for (const word of words) {
+      const next = (lines.at(-1) + ' ' + word).trim();
+      if (ctx.measureText(next).width <= 976) lines[lines.length - 1] = next;
+      else lines.push(word);
+    }
+    if (lines.length > 2 || lines.some(s => ctx.measureText(s).width > 976)) continue;
+    ctx.fillStyle = '#fff';
+    lines.forEach((line,i) => ctx.fillText(line, 52, y + (square ? 126 : 154) + i * (size + 4)));
+    return;
+  }
+  throw new Error('Encurte o título para caber em duas linhas.');
+}
+
 async function artwork(key) {
   const item = state.active, route = routes[key];
   const content = item.draft.variants?.[key] ?? {};
@@ -174,6 +209,10 @@ async function artwork(key) {
     canvas.setAttribute('aria-label', route.name + ', página ' + (index + 1));
     const ctx = canvas.getContext('2d');
     const height = canvas.height;
+    if (item.draft.format === 'single' && ['photo-top','photo-bottom'].includes(item.draft.layout)) {
+      photoStory(ctx, frames[0], brand, clientLogo, content.headline || item.client, item.draft.layout === 'photo-bottom');
+      return canvas;
+    }
     ctx.fillStyle = '#18283c'; ctx.fillRect(0, 0, 1080, height);
     ctx.fillStyle = '#de793d'; ctx.fillRect(62, 48, 47, 5);
     ctx.fillStyle = '#fff'; ctx.font = '700 55px system-ui, sans-serif';
