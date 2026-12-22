@@ -157,20 +157,34 @@ function cover(ctx, image, x, y, width, height) {
   ctx.drawImage(image, (image.naturalWidth - cropWidth) / 2, (image.naturalHeight - cropHeight) / 2, cropWidth, cropHeight, x, y, width, height);
 }
 
-function photoStory(ctx, photo, brand, logo, headline, bottom, placement) {
+function photoStory(ctx, photo, brand, logo, headline, bottom, placement, framing) {
   const h = ctx.canvas.height;
   const square = h === 1080;
-  cover(ctx, photo, 0, 0, 1080, h);
-  const depth = square ? 307 : 420;
+  const wide = framing === 'wide' && photo.naturalWidth > photo.naturalHeight && !bottom;
+  const panel = wide ? Math.round(h - 1080 * photo.naturalHeight / photo.naturalWidth) : 0;
+  if (wide) {
+    ctx.fillStyle = '#07192d';
+    ctx.fillRect(0,0,1080,h);
+    ctx.save();
+    ctx.filter = 'blur(42px)';
+    ctx.globalAlpha = .48;
+    ctx.drawImage(photo,-70,-70,1220,h+140);
+    ctx.restore();
+    ctx.drawImage(photo,0,panel,1080,h-panel);
+  } else {
+    const zoom = framing === 'group' ? 1.16 : 1;
+    cover(ctx, photo, (1-zoom)*540, (1-zoom)*h/2, 1080*zoom, h*zoom);
+  }
+  const depth = wide ? panel + 134 : square ? 307 : 420;
   const ink = ctx.createLinearGradient(0, bottom ? h : 0, 0, bottom ? h - depth : depth);
-  ink.addColorStop(0, 'rgba(7,25,45,.97)');
-  ink.addColorStop(.64, 'rgba(7,25,45,.80)');
+  ink.addColorStop(0, wide ? 'rgba(7,25,45,.42)' : 'rgba(7,25,45,.97)');
+  ink.addColorStop(wide ? panel/depth : .64, wide ? '#07192d' : 'rgba(7,25,45,.80)');
   ink.addColorStop(1, 'rgba(7,25,45,0)');
   ctx.fillStyle = ink;
   ctx.fillRect(0, bottom ? h - depth : 0, 1080, depth);
-  const y = placement && placement !== 'inline' ? (bottom ? h - 190 : 46) : bottom ? h - (square ? 290 : 335) : (square ? 15 : 42);
+  const y = wide ? 50 : placement && placement !== 'inline' ? (bottom ? h - 190 : 46) : bottom ? h - (square ? 290 : 335) : (square ? 15 : 42);
   const separate = ['right','left'].includes(placement);
-  const maxWidth = separate && logo ? 590 : 976;
+  const maxWidth = !wide && separate && logo ? 590 : 976;
   if (separate) {
     const right = placement === 'right';
     const x = right ? 1080 : 0, edge = bottom ? 0 : h;
@@ -191,11 +205,11 @@ function photoStory(ctx, photo, brand, logo, headline, bottom, placement) {
   } else fit(ctx, brand, 52, y + 10, 308, 78);
   if (logo) {
     ctx.fillStyle = '#fff';
-    ctx.fillRect(682, y, 346, 104);
-    fit(ctx, logo, 702, y + 7, 306, 90);
+    ctx.fillRect(wide ? 554 : 682, y, wide ? 474 : 346, 104);
+    fit(ctx, logo, wide ? 566 : 702, y + 7, wide ? 450 : 306, 90);
   }
   const words = headline.trim().split(/\s+/);
-  for (let size = square ? 54 : 68; size >= 44; size -= 2) {
+  for (let size = wide ? (square ? 72 : 100) : square ? 54 : 68; size >= 36; size -= 2) {
     ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
     const lines = [''];
     for (const word of words) {
@@ -212,7 +226,7 @@ function photoStory(ctx, photo, brand, logo, headline, bottom, placement) {
     }
     if (lines.length > 2 || lines.some(s => ctx.measureText(s).width > maxWidth)) continue;
     ctx.fillStyle = '#fff';
-    lines.forEach((line,i) => ctx.fillText(line, 52, y + (separate ? size * .84 : square ? 162 : 188) + i * (size + 4)));
+    lines.forEach((line,i) => ctx.fillText(line, 52, (wide ? (square ? 263 : 350) : y + (separate ? size * .84 : square ? 162 : 188)) + i * (size + 4)));
     return;
   }
   throw new Error('Encurte o título para caber em duas linhas.');
@@ -236,7 +250,7 @@ async function artwork(key) {
     const ctx = canvas.getContext('2d');
     const height = canvas.height;
     if (item.draft.format === 'single' && ['photo-top','photo-bottom'].includes(item.draft.layout)) {
-      photoStory(ctx, frames[0], brand, clientLogo, content.headline || item.client, item.draft.layout === 'photo-bottom', content.brandPosition);
+      photoStory(ctx, frames[0], brand, clientLogo, content.headline || item.client, item.draft.layout === 'photo-bottom', content.brandPosition, item.draft.framing);
       return canvas;
     }
     ctx.fillStyle = '#18283c'; ctx.fillRect(0, 0, 1080, height);
