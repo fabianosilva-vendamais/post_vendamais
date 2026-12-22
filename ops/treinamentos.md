@@ -2,6 +2,10 @@
 
 O Estúdio lê a fila privada do projeto Supabase `post-vendamais`. A automação diária usa as conexões Google Drive, Supabase e Gmail do responsável. O Estúdio usa a sessão já existente, o bucket `renders` e a função `publish-schedule` para entregar as artes aprovadas ao Metricool.
 
+## Proteção da imagem do cliente
+
+Em toda peça, inclusive título, legenda e texto alternativo, use apenas fatos públicos sustentados pelo relato ou por material autorizado. Registre a origem por campo. Não invente falas, objeções, números ilustrativos, exercícios ou diagnósticos que a associação com a marca possa sugerir. Não deduza um problema do tema treinado. Use o Bitrix apenas para conferir escopo quando o negócio estiver inequivocamente vinculado àquela entrega. Proposta comercial e observações internas não são autorização de divulgação. Sem evidência suficiente, não crie. Destaque a organização treinada e a prática realizada. Dirija o convite comercial ao leitor. Confira a autorização de uso de imagem e marca antes de publicar.
+
 ## Seleção antes da criação
 
 Filtro obrigatório de 22/12/2026 para o Estúdio de Treinamentos. Prevalece sobre regras anteriores de criação. Antes de escrever ou inserir qualquer coisa, confira a foto original e a fonte. Reprove se faltar qualquer um dos três requisitos: qualidade visual em tela pequena (luz, nitidez, enquadramento e pessoas valorizadas), impressão comercial desejada (interação, prática ou orgulho de equipe e cliente identificável, com contexto e uso permitido) e fatos públicos suficientes (quem, qual situação comercial e o que foi praticado de concreto). Sala passiva e cadeiras vazias como Vitalforce 85 reprovam mesmo nítidas. Grupo como Sicredi Raízes 75 pode passar com relato sobre simulação. Nunca invente dor ou resultado do cliente. Sem evidência ou em dúvida, pare sem gerar texto, arte, cadastro, pendência ou aviso do item.
