@@ -4,7 +4,7 @@ O Estúdio lê a fila privada do projeto Supabase `post-vendamais`. A automaçã
 
 ## Comunicação institucional — regra prioritária de 22/12/2026
 
-Diretriz prioritária de Fabiano de 22/12/2026, exclusivamente para postagens de treinamentos. A comunicação pública informa apenas o cliente e que a VendaMais realizou o treinamento. Título curto com o nome do cliente e legenda institucional de uma frase, igual no Instagram e LinkedIn por idioma. Sem tema, cidade, data, números, elogios, perguntas, método, benefícios, diagnóstico, falas, exemplos, aprendizados, resultados, convite, CTA ou hashtags. Texto alternativo factual da foto. Destacar a marca do cliente, VendaMais como timbre. Os seis princípios orientam apenas a seleção interna. Não exigir diferenciação dos textos ou tese comercial pública. Antes de criar, abrir a proposta final anexada ao negócio correto no Bitrix e cruzar com o formulário e a foto da entrega. Confirmar cliente, projeto, período e realização. Registrar em privado ID, arquivo, origem e linha. Se o anexo não estiver disponível, buscar a proposta final na pasta do projeto e conferir com o briefing. Identificar a fonte alternativa sem declarar leitura do Bitrix. Sem confirmação suficiente, com conflito, autorização ausente ou foto sem qualidade, não criar nada. Preservar revisão humana, deduplicação e bloqueio de publicação automática.
+Diretriz prioritária de Fabiano de 22/12/2026, exclusivamente para postagens de treinamentos. Objetivo comercial: gerar conversas com gestores interessados em treinamento. Na arte, identificar quem recebeu o treinamento. Citar o nome do cliente uma única vez entre título e legenda. A legenda complementa a arte, sem recontá-la. Falar diretamente ao decisor sobre uma situação comercial reconhecível da equipe dele e concluir com um CTA específico para conversar com a VendaMais sobre um treinamento. Aplicar clareza, identificação, valor, estratégia, coerência e ação. Variar as abordagens. A única informação pública sobre o cliente é que a VendaMais realizou o treinamento com ele. Nunca sugerir dor, tema, método, fala, desempenho ou resultado do cliente. Não usar números, diagnósticos, detalhes internos ou hashtags. Texto alternativo factual e acessível. Manter a mesma legenda por idioma no Instagram e LinkedIn. Destacar a marca do cliente e a VendaMais como timbre. Antes de criar, abrir a proposta final anexada ao negócio correto no Bitrix e cruzar com o formulário e a foto da entrega. Confirmar cliente, projeto, período e realização. Registrar em privado ID, arquivo, origem e linha. Se o anexo não estiver disponível, buscar a proposta final na pasta do projeto e conferir com o briefing. Identificar a fonte alternativa sem declarar leitura do Bitrix. Sem confirmação suficiente, com conflito, autorização ausente ou foto sem qualidade, não criar nada. Preservar revisão humana, deduplicação e bloqueio de publicação automática.
 
 ## Seleção antes da criação
 
@@ -30,7 +30,7 @@ Brasil usa a marca `6944421`; LATAM usa a marca `7718406`. Cada destino tem uma 
 
 ## Diretriz editorial permanente, 17/11/2026
 
-Título factual curto, legenda de uma frase, mesma mensagem em cada idioma. Não aplicar exigências de oferta ou CTA de outros módulos.
+O título apresenta o treinamento e o cliente. A legenda fala com o gestor que lê o post e convida a uma conversa comercial específica com a VendaMais, sem atribuir a situação ao cliente da foto.
 
 Revise a clareza, identidade e adequação das fotos antes de gravar. Se houver dúvida, não crie item.
 
