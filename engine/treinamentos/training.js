@@ -161,22 +161,22 @@ function photoStory(ctx, photo, brand, logo, headline, bottom) {
   const h = ctx.canvas.height;
   const square = h === 1080;
   cover(ctx, photo, 0, 0, 1080, h);
-  const depth = square ? 285 : 420;
+  const depth = square ? 307 : 420;
   const ink = ctx.createLinearGradient(0, bottom ? h : 0, 0, bottom ? h - depth : depth);
   ink.addColorStop(0, 'rgba(7,25,45,.97)');
   ink.addColorStop(.64, 'rgba(7,25,45,.80)');
   ink.addColorStop(1, 'rgba(7,25,45,0)');
   ctx.fillStyle = ink;
   ctx.fillRect(0, bottom ? h - depth : 0, 1080, depth);
-  const y = bottom ? h - (square ? 250 : 314) : (square ? 24 : 42);
-  fit(ctx, brand, 52, y, 190, 56);
+  const y = bottom ? h - (square ? 290 : 335) : (square ? 15 : 42);
+  fit(ctx, brand, 52, y + 10, 308, 78);
   if (logo) {
     ctx.fillStyle = '#fff';
-    ctx.fillRect(861, y, 167, 56);
-    fit(ctx, logo, 872, y + 6, 145, 44);
+    ctx.fillRect(682, y, 346, 104);
+    fit(ctx, logo, 702, y + 7, 306, 90);
   }
   const words = headline.trim().split(/\s+/);
-  for (let size = square ? 65 : 76; size >= 44; size -= 2) {
+  for (let size = square ? 54 : 68; size >= 44; size -= 2) {
     ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
     const lines = [''];
     for (const word of words) {
@@ -184,9 +184,16 @@ function photoStory(ctx, photo, brand, logo, headline, bottom) {
       if (ctx.measureText(next).width <= 976) lines[lines.length - 1] = next;
       else lines.push(word);
     }
+    if (lines.length === 2) {
+      const width = s => ctx.measureText(s).width;
+      for (let cut = 1; cut < words.length; cut++) {
+        const a = words.slice(0,cut).join(' '), b = words.slice(cut).join(' ');
+        if (Math.max(width(a),width(b)) < Math.max(...lines.map(width))) lines.splice(0,2,a,b);
+      }
+    }
     if (lines.length > 2 || lines.some(s => ctx.measureText(s).width > 976)) continue;
     ctx.fillStyle = '#fff';
-    lines.forEach((line,i) => ctx.fillText(line, 52, y + (square ? 126 : 154) + i * (size + 4)));
+    lines.forEach((line,i) => ctx.fillText(line, 52, y + (square ? 162 : 188) + i * (size + 4)));
     return;
   }
   throw new Error('Encurte o título para caber em duas linhas.');
