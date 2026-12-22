@@ -157,7 +157,7 @@ function cover(ctx, image, x, y, width, height) {
   ctx.drawImage(image, (image.naturalWidth - cropWidth) / 2, (image.naturalHeight - cropHeight) / 2, cropWidth, cropHeight, x, y, width, height);
 }
 
-function photoStory(ctx, photo, brand, logo, headline, bottom) {
+function photoStory(ctx, photo, brand, logo, headline, bottom, placement) {
   const h = ctx.canvas.height;
   const square = h === 1080;
   cover(ctx, photo, 0, 0, 1080, h);
@@ -168,8 +168,27 @@ function photoStory(ctx, photo, brand, logo, headline, bottom) {
   ink.addColorStop(1, 'rgba(7,25,45,0)');
   ctx.fillStyle = ink;
   ctx.fillRect(0, bottom ? h - depth : 0, 1080, depth);
-  const y = bottom ? h - (square ? 290 : 335) : (square ? 15 : 42);
-  fit(ctx, brand, 52, y + 10, 308, 78);
+  const y = placement && placement !== 'inline' ? (bottom ? h - 190 : 46) : bottom ? h - (square ? 290 : 335) : (square ? 15 : 42);
+  const separate = ['right','left'].includes(placement);
+  const maxWidth = separate && logo ? 590 : 976;
+  if (separate) {
+    const right = placement === 'right';
+    const x = right ? 1080 : 0, edge = bottom ? 0 : h;
+    ctx.save();
+    ctx.translate(x,edge);
+    ctx.scale(1,.41);
+    const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, 500);
+    shade.addColorStop(0, 'rgba(6,22,39,.88)');
+    shade.addColorStop(.63, 'rgba(6,22,39,.63)');
+    shade.addColorStop(1, 'rgba(6,22,39,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(right ? -500 : 0, bottom ? 0 : -500,500,500);
+    ctx.restore();
+    ctx.shadowColor = 'rgba(0,0,0,.6)';
+    ctx.shadowBlur = 7;
+    fit(ctx, brand, right ? 720 : 52, bottom ? 29 : h - 104, 308, 76);
+    ctx.shadowBlur = 0;
+  } else fit(ctx, brand, 52, y + 10, 308, 78);
   if (logo) {
     ctx.fillStyle = '#fff';
     ctx.fillRect(682, y, 346, 104);
@@ -181,7 +200,7 @@ function photoStory(ctx, photo, brand, logo, headline, bottom) {
     const lines = [''];
     for (const word of words) {
       const next = (lines.at(-1) + ' ' + word).trim();
-      if (ctx.measureText(next).width <= 976) lines[lines.length - 1] = next;
+      if (ctx.measureText(next).width <= maxWidth) lines[lines.length - 1] = next;
       else lines.push(word);
     }
     if (lines.length === 2) {
@@ -191,9 +210,9 @@ function photoStory(ctx, photo, brand, logo, headline, bottom) {
         if (Math.max(width(a),width(b)) < Math.max(...lines.map(width))) lines.splice(0,2,a,b);
       }
     }
-    if (lines.length > 2 || lines.some(s => ctx.measureText(s).width > 976)) continue;
+    if (lines.length > 2 || lines.some(s => ctx.measureText(s).width > maxWidth)) continue;
     ctx.fillStyle = '#fff';
-    lines.forEach((line,i) => ctx.fillText(line, 52, y + (square ? 162 : 188) + i * (size + 4)));
+    lines.forEach((line,i) => ctx.fillText(line, 52, y + (separate ? size * .84 : square ? 162 : 188) + i * (size + 4)));
     return;
   }
   throw new Error('Encurte o título para caber em duas linhas.');
@@ -217,7 +236,7 @@ async function artwork(key) {
     const ctx = canvas.getContext('2d');
     const height = canvas.height;
     if (item.draft.format === 'single' && ['photo-top','photo-bottom'].includes(item.draft.layout)) {
-      photoStory(ctx, frames[0], brand, clientLogo, content.headline || item.client, item.draft.layout === 'photo-bottom');
+      photoStory(ctx, frames[0], brand, clientLogo, content.headline || item.client, item.draft.layout === 'photo-bottom', content.brandPosition);
       return canvas;
     }
     ctx.fillStyle = '#18283c'; ctx.fillRect(0, 0, 1080, height);
@@ -305,9 +324,19 @@ function drawDetail() {
       item.market = value; state.dirty = true; drawDetail();
     }, locked),
     selectField('Formato', { single: 'Foto única', collage: 'Composição de duas fotos', carousel: 'Carrossel curto' }, item.draft.format ?? 'single', value => {
-      item.draft.format = value; state.dirty = true; refreshPreview();
+      item.draft.format = value; state.dirty = true; drawDetail();
     }, locked),
   );
+  if (item.draft.format === 'single' && ['photo-top','photo-bottom'].includes(item.draft.layout)) {
+    const edge = item.draft.layout === 'photo-top' ? 'Inferior' : 'Superior';
+    settings.append(selectField('VendaMais · ' + routes[state.route].network,
+      { inline: 'Junto ao título', right: edge + ' direita', left: edge + ' esquerda' },
+      item.draft.variants?.[state.route]?.brandPosition || 'inline', value => {
+        const variants = item.draft.variants ??= {};
+        (variants[state.route] ??= {}).brandPosition = value;
+        state.dirty = true; refreshPreview();
+      }, locked));
+  }
   const tabs = el('div', null, 'tabs');
   tabs.setAttribute('role', 'tablist');
   keys.forEach(key => {
