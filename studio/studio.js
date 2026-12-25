@@ -1,4 +1,4 @@
-import * as api from './backend.js?radar-social-20261214-5';
+import * as api from './backend.js?vm-manual-1';
 import { approvedHtmlForBitrix, bitrixCheckpoint, bitrixDraft, BITRIX_SEGMENTS } from './bitrix.js?radar-bitrix-draft-20261214';
 import { renderEmail, renderPlainText } from '../engine/newsletter-render.js';
 import { ANGLES, LANGS, approvedPost, captionFor, dateLabel, dayInBrazil, isManaged, nextWednesday,
@@ -35,6 +35,7 @@ function login(email = '', access = false) {
     <p class="error-line" role="alert" hidden></p><div class="actions"><button class="button primary">Entrar</button>
     <button type="button" class="button" data-action="${access ? 'login-password' : 'login-email'}">${access ? 'Usar senha' : 'Receber acesso por e-mail'}</button></div></form></section>`;
   signOut.hidden = true;
+  document.getElementById('manual-link').hidden=true;
 }
 async function loadList(preferred) {
   // Refresh the authoritative workspace role; a cached login profile may have no role.
@@ -49,7 +50,8 @@ async function loadList(preferred) {
     .find(value => known.has(value));
   if (id) await openEdition(id);
   else render();
-  if (location.hash === '#direcao') await directionRoute();
+  document.getElementById('manual-link').hidden=!['admin','editor'].includes(state.role);
+  if (['#direcao','#manuais'].includes(location.hash)) await directionRoute();
 }
 async function openEdition(id, preserveStep = false) {
   const moved = state.id !== id;
@@ -168,7 +170,7 @@ function postsPanel(newsletter) {
     const approval = lang === 'pt' && post.meta?.radar_pt_approved ?
       badge('Português aprovado', 'good') :
       button(lang === 'pt' ? 'approve-pt' : 'approve-post', lang === 'pt' ? 'Aprovar português' : 'Aprovar post', 'primary', disabled || !canReview);
-    review = `<div class="post-review"><div class="switch" aria-label="Idioma">${switcher}</div>
+    review = `<div class="post-review">${post.content_json?.manuals?.Instagram && post.content_json?.manuals?.LinkedIn ? `<small>Orientações na criação · Instagram ${esc(post.content_json.manuals.Instagram.version)} · LinkedIn ${esc(post.content_json.manuals.LinkedIn.version)} · legenda compartilhada</small>` : '<small>Versão dos manuais sem registro nesta peça.</small>'}<div class="switch" aria-label="Idioma">${switcher}</div>
       ${post.meta?.radar_note ? message(post.meta.radar_note) : ''}
       <div class="post-content"><div class="art" id="art"><span>${post.meta?.final_artworks?.[lang] ? 'Carregando a arte…' : state.jobs || state.pending ? 'Arte em preparação…' : 'Arte não gerada. Clique em Preparar imagem para tentar novamente.'}</span></div>
       <div class="caption"><h3>Legenda ${lang === 'pt' ? 'em português' : 'em espanhol'}</h3><p>${esc(copy || 'A legenda ainda está em preparação.')}</p>
@@ -675,26 +677,35 @@ app.addEventListener('submit', async event => {
     line.textContent = error.message;
   } finally { submit.disabled = false; }
 });
-let directionModule;
+let directionModule, routeSequence=0;
 async function directionRoute(){
   const root=document.getElementById('direction');
   if(!root)return;
-  const show=location.hash==='#direcao'&&['admin','editor'].includes(state.role);
+  const seq=++routeSequence,manual=location.hash==='#manuais';
+  const show=(manual||location.hash==='#direcao')&&['admin','editor'].includes(state.role);
+  root._dispose?.();root._dispose=null;root.onclick=null;root.innerHTML='';
   root.hidden=!show;app.hidden=show;
   const link=document.getElementById('direction-link');
   if(link){link.textContent=show?'Voltar ao Radar':'Direção editorial';link.href=show?'#radar':'#direcao';}
   if(!show){root._dispose?.();return;}
   try{
+    if(manual){
+      root.innerHTML='<p role="status">Carregando manuais…</p>';
+      const mod=await import('./manuals.js?v=1');
+      if(seq!==routeSequence)return;
+      await mod.mount(root,api,()=>seq===routeSequence);return;
+    }
     directionModule ||= await import('./direction.js?v=pausa-1');
+    if(seq!==routeSequence)return;
     await directionModule.mount(root,api,brief=>{
       location.hash='radar';
       editorialDialog();
       dialog.querySelector('[name=brief]').value=brief;
     });
-  }catch{root.innerHTML='<p role="alert">Não foi possível carregar a direção editorial. <a href="#radar">Voltar ao Radar</a></p>';}
+  }catch{if(seq!==routeSequence)return;if(manual){root.innerHTML='<p role="alert">Não foi possível consultar os manuais. <a href="#radar">Voltar ao Radar</a></p>';return;}root.innerHTML='<p role="alert">Não foi possível carregar a direção editorial. <a href="#radar">Voltar ao Radar</a></p>';}
 }
 if(typeof window.addEventListener==='function')window.addEventListener('hashchange',directionRoute);
-signOut.onclick = () => { const board=document.getElementById('direction');if(board){board._dispose?.();board.hidden=true;board.innerHTML='';app.hidden=false;} location.hash='radar'; api.auth.signOut(); state.detail = null; state.id = ''; state.role = ''; login(); };
+signOut.onclick = () => { ++routeSequence; const board=document.getElementById('direction');if(board){board._dispose?.();board.hidden=true;board.innerHTML='';app.hidden=false;} location.hash='radar'; api.auth.signOut(); state.detail = null; state.id = ''; state.role = ''; login(); };
 
 try {
   if (api.auth.configured() && await api.auth.refreshIfNeeded()) await loadList();
