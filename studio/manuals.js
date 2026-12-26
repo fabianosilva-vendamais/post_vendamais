@@ -9,7 +9,33 @@ const btn=(op,label,primary=false)=>'<button type="button" class="'+(primary?'vm
 const field=(name,label,value='',rows=0,max=500,required=true)=>'<label>'+esc(label)+(rows?'<textarea rows="'+rows+'"':'<input type="text" value="'+esc(value)+'"')+' name="'+name+'" maxlength="'+max+'" '+(required?'required minlength="2"':'')+'>'+(rows?esc(value)+'</textarea>':'')+'</label>';
 const opts=(list,v)=>list.map(i=>'<option '+(i===v?'selected':'')+'>'+esc(i)+'</option>').join('');
 const badge=t=>'<span class="vmtag">'+esc(t)+'</span>';
-const health=d=>'<div class="vmmetrics"><div><b>'+d.catalog.length+'</b> Manuais</div><div><b>'+d.items.length+'</b> Revisões recentes</div><div><b>'+d.results.length+'</b> Publicações medidas</div></div>';
+// Vendas é uma referência privada. Não participa da lista de canais ou da revisão de peças.
+const stamp = d => /^\d{4}-\d{2}-\d{2}$/.test(d||'') ? date(d) : 'A confirmar';
+const official = r => {
+ try {
+  const u=new URL(r.url);
+  if(u.origin==='https://chatgpt.com' && !u.username && !u.password && u.pathname==='/library' &&
+    /^libfile_[a-zA-Z0-9_-]+$/.test(u.searchParams.get('file_id')||'') && u.searchParams.get('account_id')==='personal')
+   return anchor(u.href,'Abrir manual oficial');
+ } catch {}
+ return 'Referência indisponível';
+};
+function commercial(list,history=false){
+ const r=list[0];
+ if(!r)return '<article><h3>08 · Manual Mestre de Vendas B2B</h3><p role="status">Sem referência comercial confirmada. Reabra os manuais para atualizar.</p></article>';
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+ const due=r.next<today?'Revisão prevista em '+stamp(r.next)+' · confirmação pendente':'Próxima revisão em '+stamp(r.next)+' às 8h';
+ if(history)return '<article><h2>Inteligência comercial</h2><p>Manual Mestre de Vendas B2B · '+official(r)+'</p><p>Até 35 registros recentes. O histórico das edições está no manual.</p>'+
+  list.map((x,i)=>'<details '+(i===0?'open':'')+'><summary>'+stamp(x.reviewed)+' · v'+esc(x.version)+' · '+esc(x.status)+'</summary><p>'+esc(x.change)+'</p><p><b>Aprendizados dos agentes</b> · '+esc(x.learning)+'</p><p><b>Técnicas em experimentação</b> · '+esc(x.experiment)+'</p></details>').join('')+'</article>';
+ return '<h2 id="vmcommercial" tabindex="-1">Inteligência comercial</h2><article aria-labelledby="vmsalesname">'+
+  '<div class="vmline"><h3 id="vmsalesname">08 · Manual Mestre de Vendas B2B '+badge('v'+r.version)+'</h3>'+official(r)+'</div>'+
+  '<p>VendaMais e Marcelo Caetano · Consulta na Biblioteca do ChatGPT com a conta autorizada.</p>'+
+  '<div class="vmgrid"><div><b>Última atualização</b><p>'+stamp(r.date)+' · '+esc(r.status)+'</p><p>'+esc(r.change)+'</p></div>'+
+  '<div><b>Revisão semanal</b><p>Quarta-feira, 8h de Brasília</p><p>Última conferência em '+stamp(r.reviewed)+'<br>'+due+'</p></div></div>'+
+  '<details><summary><b>Aprendizados dos agentes e técnicas em experimentação</b></summary><p><b>Aprendizados</b> · '+esc(r.learning)+'</p><p><b>Experimentos</b> · '+esc(r.experiment)+'</p></details>'+
+  btn('tab:4','Ver histórico de atualizações')+'</article>';
+}
+const health=d=>'<div class="vmmetrics"><div><b>'+(d.catalog.length+(d.sales?.length?1:0))+'</b> Manuais</div><div><b>'+d.items.length+'</b> Revisões recentes</div><div><b>'+d.results.length+'</b> Publicações medidas</div></div>';
 const initial='https://docs.google.com/document/d/1gpJWHhjqgJH8HDcgSIyYQpV5yQYAs1uqDODtmLfjM0Y/edit';
 const display=r=>'<h3>'+esc(r.name)+' '+badge('v'+r.version)+'</h3><p>'+esc(r.guide)+'</p><p>'+anchor(r.url,'Consultar original')+' · '+date(r.date)+'</p>';
 export async function mount(root,api,valid=()=>true){
@@ -17,10 +43,11 @@ export async function mount(root,api,valid=()=>true){
  const store=await rpc('board');
  if(root.hidden||!valid())return;
  let current=null,parent=null,tab=0,busy=false;
+ const sales=(store.sales||[]).filter(d=>d?.kind==='sales_b2b');
  const cats=store.catalog.sort((a,b)=>names.indexOf(a.name)-names.indexOf(b.name));
  const manual=c=>cats.find(d=>d.name===c);
  const tabs=['Manuais','Revisar peça','Aprovações','Resultados','Atualizações'];
- root.innerHTML='<div class="vmcenter"><div class="vmline"><div><div class="vmkicker">VENDA­MAIS &nbsp; / &nbsp; INTELIGÊNCIA EDITORIAL</div><h1>Manuais e revisão</h1></div><div class="vmline">'+anchor(initial,'Diretriz e índice')+btn('new','Revisar peça',true)+'</div></div><div id="vmstats"></div><nav></nav><div role="status" id="vmstatus"></div><section id="vmarea"></section></div>';
+ root.innerHTML='<div class="vmcenter"><div class="vmline"><div><div class="vmkicker">VENDA­MAIS &nbsp; / &nbsp; MARKETING E VENDAS</div><h1>Manuais e revisão</h1></div><div class="vmline">'+anchor(initial,'Índice de marketing')+btn('sales','Inteligência comercial')+btn('new','Revisar peça',true)+'</div></div><div id="vmstats"></div><nav></nav><div role="status" id="vmstatus"></div><section id="vmarea"></section></div>';
  const area=root.querySelector('#vmarea'),state=root.querySelector('#vmstatus'),nav=root.querySelector('nav');
  const alive=()=>!root.hidden&&root.contains(area);
  function show(i,s){
@@ -28,7 +55,7 @@ export async function mount(root,api,valid=()=>true){
  nav.innerHTML=tabs.map((t,j)=>btn('tab:'+j,t,j===i)).join('');
  }
  function main(i){
-  if(i===0)show(i,'<p>Os resumos orientam a revisão. Para confirmar a regra vigente, abra o original no Drive. As versões das peças ficam preservadas.</p><div class="vmgrid">'+cats.map(r=>'<article>'+display(r)+btn('begin:'+r.name,'Revisar para '+r.name)+'</article>').join('')+'<article><h3>Como o Estúdio usa as regras</h3><p>A newsletter aprovada orienta três peças. O fluxo atual usa uma legenda por idioma para Instagram e LinkedIn. Aqui você pode revisar cada canal separadamente. Aprovar aqui não envia ao Metricool.</p>'+btn('tab:3','Conferir resultados')+'</article></div>');
+  if(i===0)show(i,'<h2>Marketing e inteligência digital</h2><p>Confira as regras nos originais do Drive. As versões das peças ficam preservadas.</p><div class="vmgrid">'+cats.map((r,j)=>'<article>'+display({...r,name:String(j+1).padStart(2,'0')+' · '+r.name})+btn('begin:'+r.name,'Revisar para '+r.name)+'</article>').join('')+'<article><h3>Como o Estúdio usa as regras</h3><p>A newsletter aprovada orienta três peças. O fluxo atual usa uma legenda por idioma para Instagram e LinkedIn. Aqui você pode revisar cada canal separadamente. Aprovar aqui não envia ao Metricool.</p>'+btn('tab:3','Conferir resultados')+'</article></div>'+commercial(sales));
   if(i===1)edit();
   if(i===2)show(i,'<article><h2>Histórico de revisão</h2><p>As decisões abaixo pertencem à revisão externa. O calendário da newsletter permanece separado.</p>'+(store.items.map(r=>'<div class="vmitem"><div><b>'+esc(r.title)+'</b><p>'+esc(r.channel)+' '+esc(r.version)+' · '+esc(r.lang.toUpperCase())+' · '+date(r.created)+' · '+(r.approved?'Aprovada':'Revisada')+'</p></div>'+btn('read:'+r.code,'Abrir versão')+'</div>').join('')||'<p>Ainda não há peças revisadas aqui.</p>'+btn('new','Começar uma revisão',true))+'</article>');
   if(i===3){
@@ -36,7 +63,7 @@ export async function mount(root,api,valid=()=>true){
    const filter=area.querySelector('select');
    filter.onchange=()=>area.querySelector('tbody').innerHTML=store.results.filter(v=>filter.value==='Todos'||v.channel===filter.value).map(x=>'<tr><td>'+anchor(x.link,x.channel+' · '+date(x.posted))+'</td><td>'+esc(x.lang.toUpperCase())+'</td><td>'+esc(x.manual_version||'—')+'</td><td>'+num(x.exposure)+'</td><td>'+num(x.shares)+'</td><td>'+num(x.deals)+'</td><td>'+num(x.proposals)+'</td><td>'+num(x.wins)+'</td><td>'+date(x.checked)+'</td></tr>').join('')||'<tr><td colspan="9">Sem medição para esse filtro.</td></tr>';filter.onchange();
   }
-  if(i===4)show(i,'<article><h2>Histórico das orientações no Estúdio</h2><p>A revisão semanal deve conferir o Drive e registrar as mudanças. Uma leitura sem alteração de orientação não gera uma nova versão. Consulte o histórico completo no índice.</p>'+store.history.map(x=>'<details><summary>'+date(x.at)+' · '+esc(x.doc.name)+' '+esc(x.doc.version)+'</summary>'+display(x.doc)+'</details>').join('')+'</article>');
+  if(i===4)show(i,commercial(sales,true)+'<h2>Marketing e inteligência digital</h2><article><h3>Histórico das orientações no Estúdio</h3><p>A revisão semanal deve conferir o Drive e registrar as mudanças. Uma leitura sem alteração de orientação não gera uma nova versão. Consulte o histórico completo no índice.</p>'+store.history.map(x=>'<details><summary>'+date(x.at)+' · '+esc(x.doc.name)+' '+esc(x.doc.version)+'</summary>'+display(x.doc)+'</details>').join('')+'</article>');
  }
  function edit(d={},id=null){
  parent=id;
@@ -75,6 +102,7 @@ export async function mount(root,api,valid=()=>true){
  }
  root.onclick=e=>{const cmd=e.target.closest('[data-vm]')?.dataset.vm;if(!cmd||busy)return;run(async()=>{
  const [op,v]=cmd.split(':');
+ if(op==='sales'){if(tab!==0)main(0);requestAnimationFrame(()=>{if(!alive())return;const heading=area.querySelector('#vmcommercial')||area.lastElementChild;heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'center'})})}
  if(op==='new')edit();if(op==='begin')edit({channel:v});if(op==='tab')main(Number(v));
  if(op==='read')await save('read',{code:v});if(op==='revise')edit(current.data,current.code);
  if(op==='human'){const box=area.querySelector('#vmhuman');box.innerHTML='<article><h2>Avaliação do revisor</h2>'+Object.entries(keys).map(([k,t])=>field(k,t,'',2,1600)).join('')+'<button class="vmprimary">Salvar revisão humana</button></article>';area.querySelector('[value="ai"]').hidden=true;box.scrollIntoView()}
