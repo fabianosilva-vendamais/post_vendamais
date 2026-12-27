@@ -133,6 +133,7 @@ function newsletterPanel(newsletter) {
   return `<section class="panel" aria-label="Revisão da newsletter">
     <header class="panel-head"><h2>Prévia da newsletter</h2>${badge(newsletter.is_approved ? 'Aprovada' : editing ? 'Ajustes solicitados' : 'Aguardando aprovação', newsletter.is_approved ? 'good' : 'wait')}</header>
     ${editing ? '<div class="panel-body">' + message(newsletter.meta.radar_note) + '</div>' : ''}
+    <p class="muted"><a href="https://docs.google.com/document/d/1jP2-x1A0eH27ekQFnYGc2ZnXo0jyhyPSZL1g_5Ny5VU/edit" target="_blank" rel="noopener noreferrer">10 · Artigos e newsletters</a> · Confira tese, prova, contraponto, autoria, título, capa e decisão de reunião. A IA consulta a síntese vigente na criação e na revisão.</p>
     <div class="preview-controls"><p><strong>Assunto</strong> ${esc(subject)}</p><div class="switch" aria-label="Tamanho da prévia">${toggles}</div></div>
     <div class="preview ${state.device}"><iframe title="Prévia da newsletter" sandbox referrerpolicy="no-referrer"></iframe></div>
     <footer class="foot"><div class="actions">${editable ?
@@ -289,6 +290,7 @@ function editorialDialog() {
   const history = [];
   let draft = '';
   modal('Nova newsletter',
+    '<p class="muted"><a href="https://docs.google.com/document/d/1jP2-x1A0eH27ekQFnYGc2ZnXo0jyhyPSZL1g_5Ny5VU/edit" target="_blank" rel="noopener noreferrer">10 · Artigos e newsletters</a> · Confira tese, prova, contraponto, autoria, título, capa e decisão de reunião. A IA consulta a síntese vigente na criação e na revisão.</p>'+
     field('number','Número da edição',nextNumber,'number','min="1"') +
     field('date','Data da edição',nextWednesday(),'date') +
     '<label class="field">Como começar<select name="mode"><option value="ai">Criar com a IA</option><option value="import">Importar texto pronto</option></select></label>' +
@@ -365,6 +367,7 @@ function complementsDialog(current) {
 function reviseNewsletterDialog(current) {
   const edition=state.detail.edition;
   modal('Revisar newsletter com a IA',
+    '<p class="muted"><a href="https://docs.google.com/document/d/1jP2-x1A0eH27ekQFnYGc2ZnXo0jyhyPSZL1g_5Ny5VU/edit" target="_blank" rel="noopener noreferrer">10 · Artigos e newsletters</a> · Confira tese, prova, contraponto, autoria, título, capa e decisão de reunião. A IA consulta a síntese vigente na criação e na revisão.</p>'+
     '<label class="field">Orientações<textarea name="note" rows="7" required>'+esc(current.meta.radar_note)+'</textarea></label>'+
     '<p class="muted">A versão atual será preservada até a geração e validação do novo texto.</p>',
     'Gerar nova versão',async form=>{
