@@ -1,3 +1,4 @@
+import {manual09} from './audiovisual-manual.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const url=v=>/^https:\/\/[a-z0-9.-]+\//i.test(v||'')?esc(v):'#';
 const anchor=(v,t)=>'<a href="'+url(v)+'" target="_blank" rel="noopener noreferrer">'+esc(t)+' ↗</a>';
@@ -35,7 +36,7 @@ function commercial(list,history=false){
   '<details><summary><b>Aprendizados dos agentes e técnicas em experimentação</b></summary><p><b>Aprendizados</b> · '+esc(r.learning)+'</p><p><b>Experimentos</b> · '+esc(r.experiment)+'</p></details>'+
   btn('tab:4','Ver histórico de atualizações')+'</article>';
 }
-const health=d=>'<div class="vmmetrics"><div><b>'+(d.catalog.length+(d.sales?.length?1:0))+'</b> Manuais</div><div><b>'+d.items.length+'</b> Revisões recentes</div><div><b>'+d.results.length+'</b> Publicações medidas</div></div>';
+const health=d=>'<div class="vmmetrics"><div><b>'+(1+d.catalog.length+(d.sales?.length?1:0))+'</b> Manuais</div><div><b>'+d.items.length+'</b> Revisões recentes</div><div><b>'+d.results.length+'</b> Publicações medidas</div></div>';
 const initial='https://docs.google.com/document/d/1gpJWHhjqgJH8HDcgSIyYQpV5yQYAs1uqDODtmLfjM0Y/edit';
 const display=r=>'<h3>'+esc(r.name)+' '+badge('v'+r.version)+'</h3><p>'+esc(r.guide)+'</p><p>'+anchor(r.url,'Consultar original')+' · '+date(r.date)+'</p>';
 export async function mount(root,api,valid=()=>true){
@@ -55,7 +56,7 @@ export async function mount(root,api,valid=()=>true){
  nav.innerHTML=tabs.map((t,j)=>btn('tab:'+j,t,j===i)).join('');
  }
  function main(i){
-  if(i===0)show(i,'<h2>Marketing e inteligência digital</h2><p>Confira as regras nos originais do Drive. As versões das peças ficam preservadas.</p><div class="vmgrid">'+cats.map((r,j)=>'<article>'+display({...r,name:String(j+1).padStart(2,'0')+' · '+r.name})+btn('begin:'+r.name,'Revisar para '+r.name)+'</article>').join('')+'<article><h3>Como o Estúdio usa as regras</h3><p>A newsletter aprovada orienta três peças. O fluxo atual usa uma legenda por idioma para Instagram e LinkedIn. Aqui você pode revisar cada canal separadamente. Aprovar aqui não envia ao Metricool.</p>'+btn('tab:3','Conferir resultados')+'</article></div>'+commercial(sales));
+  if(i===0)show(i,'<h2>Marketing e inteligência digital</h2><p>Confira as regras nos originais do Drive. As versões das peças ficam preservadas.</p><div class="vmgrid">'+cats.map((r,j)=>'<article>'+display({...r,name:String(j+1).padStart(2,'0')+' · '+r.name})+btn('begin:'+r.name,'Revisar para '+r.name)+'</article>').join('')+'<article><h3>Como o Estúdio usa as regras</h3><p>A newsletter aprovada orienta três peças. O fluxo atual usa uma legenda por idioma para Instagram e LinkedIn. Aqui você pode revisar cada canal separadamente. Aprovar aqui não envia ao Metricool.</p>'+btn('tab:3','Conferir resultados')+'</article></div>'+commercial(sales)+manual09());
   if(i===1)edit();
   if(i===2)show(i,'<article><h2>Histórico de revisão</h2><p>As decisões abaixo pertencem à revisão externa. O calendário da newsletter permanece separado.</p>'+(store.items.map(r=>'<div class="vmitem"><div><b>'+esc(r.title)+'</b><p>'+esc(r.channel)+' '+esc(r.version)+' · '+esc(r.lang.toUpperCase())+' · '+date(r.created)+' · '+(r.approved?'Aprovada':'Revisada')+'</p></div>'+btn('read:'+r.code,'Abrir versão')+'</div>').join('')||'<p>Ainda não há peças revisadas aqui.</p>'+btn('new','Começar uma revisão',true))+'</article>');
   if(i===3){
@@ -63,7 +64,7 @@ export async function mount(root,api,valid=()=>true){
    const filter=area.querySelector('select');
    filter.onchange=()=>area.querySelector('tbody').innerHTML=store.results.filter(v=>filter.value==='Todos'||v.channel===filter.value).map(x=>'<tr><td>'+anchor(x.link,x.channel+' · '+date(x.posted))+'</td><td>'+esc(x.lang.toUpperCase())+'</td><td>'+esc(x.manual_version||'—')+'</td><td>'+num(x.exposure)+'</td><td>'+num(x.shares)+'</td><td>'+num(x.deals)+'</td><td>'+num(x.proposals)+'</td><td>'+num(x.wins)+'</td><td>'+date(x.checked)+'</td></tr>').join('')||'<tr><td colspan="9">Sem medição para esse filtro.</td></tr>';filter.onchange();
   }
-  if(i===4)show(i,commercial(sales,true)+'<h2>Marketing e inteligência digital</h2><article><h3>Histórico das orientações no Estúdio</h3><p>A revisão semanal deve conferir o Drive e registrar as mudanças. Uma leitura sem alteração de orientação não gera uma nova versão. Consulte o histórico completo no índice.</p>'+store.history.map(x=>'<details><summary>'+date(x.at)+' · '+esc(x.doc.name)+' '+esc(x.doc.version)+'</summary>'+display(x.doc)+'</details>').join('')+'</article>');
+  if(i===4)show(i,commercial(sales,true)+manual09(true)+'<h2>Marketing e inteligência digital</h2><article><h3>Histórico das orientações no Estúdio</h3><p>A revisão semanal deve conferir o Drive e registrar as mudanças. Uma leitura sem alteração de orientação não gera uma nova versão. Consulte o histórico completo no índice.</p>'+store.history.map(x=>'<details><summary>'+date(x.at)+' · '+esc(x.doc.name)+' '+esc(x.doc.version)+'</summary>'+display(x.doc)+'</details>').join('')+'</article>');
  }
  function edit(d={},id=null){
  parent=id;
