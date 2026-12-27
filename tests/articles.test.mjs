@@ -6,7 +6,7 @@ test('10 · criação LinkedIn, autoria, mercado, capa e retorno',()=>{
  for(const lang of ['pt','es'])for(const author of ['VendaMais','Fabiano Silva','Marcelo Caetano','Raul Candeloro']){
  const f={lang,author,source:'simulação',format:'Artigo'};
  const r=articleRequest(list,f);
- assert.deepEqual(JSON.parse(r.prompt),f);
+ const {task,...material}=JSON.parse(r.prompt);assert.ok(task);assert.deepEqual(material,f);
  assert.match(r.system,/Artigos e Newsletters v1.0/);
  assert.match(r.system,/LinkedIn v1.0/);
  assert.match(r.system,/capa 16:9/);
@@ -22,4 +22,9 @@ test('10 · Radar recebe SEO e GEO e recusa catálogo incompleto',()=>{
  assert.doesNotMatch(guide,/Regra LinkedIn/);
  assert.throws(()=>readGuide(list.slice(1),'Radar'));
  assert.throws(()=>articleRequest([],{}));
+});
+test('10 · conteúdo agrupado e notas separadas',()=>{
+ const r=articleResult(JSON.stringify({draft:{titulo:'Frete',corpo:'Carga retornando de outra praça. '.repeat(5)},reply:{capa:'Caminhão',limite:'Rota'}}));
+ assert.match(r.draft,/^# Frete/);assert.match(r.reply,/Caminhão/);assert.doesNotMatch(r.draft,/Caminhão/);
+ assert.throws(()=>articleResult('{"draft":{"title":"Só título"},"reply":"Notas"}'));
 });
